@@ -554,7 +554,7 @@ func (s *InputService) handleFilterPickerEvent() {
 		{"Installed", 'i', func() bool { return filter.Status == StatusInstalled }, func() { filter.ToggleStatus(StatusInstalled) }},
 		{"Outdated", 'o', func() bool { return filter.Status == StatusOutdated }, func() { filter.ToggleStatus(StatusOutdated) }},
 		{"Leaves", 'l', func() bool { return filter.Status == StatusLeaves }, func() { filter.ToggleStatus(StatusLeaves) }},
-		{"New (recently added to Homebrew)", 'w', func() bool { return filter.Status == StatusNew }, func() { filter.ToggleStatus(StatusNew) }},
+		{"New (recently added)", 'w', func() bool { return filter.Status == StatusNew }, func() { filter.ToggleStatus(StatusNew) }},
 		{"Formulae", 'f', func() bool { return filter.Kind == KindFormulae }, func() { filter.ToggleKind(KindFormulae) }},
 		{"Casks", 'c', func() bool { return filter.Kind == KindCasks }, func() { filter.ToggleKind(KindCasks) }},
 	}
