@@ -20,7 +20,9 @@ type Theme struct {
 	ModalBgColor     tcell.Color
 	LegendColor      tcell.Color
 	TableHeaderColor tcell.Color
-	SearchLabelColor tcell.Color
+	// SelectionMarkerColor is the colour of the ▶ ◀ row selection markers.
+	SelectionMarkerColor tcell.Color
+	SearchLabelColor     tcell.Color
 
 	// tview global styles (mapped to tview.Styles)
 	PrimitiveBackgroundColor    tcell.Color
@@ -51,10 +53,11 @@ func NewTheme() *Theme {
 		ButtonBgColor:   tcell.ColorDefault,
 		ButtonTextColor: tcell.ColorDefault,
 
-		ModalBgColor:     tcell.ColorDefault,
-		LegendColor:      tcell.ColorDefault,
-		TableHeaderColor: tcell.ColorBlue,
-		SearchLabelColor: tcell.ColorPurple,
+		ModalBgColor:         tcell.ColorDefault,
+		LegendColor:          tcell.ColorDefault,
+		TableHeaderColor:     tcell.ColorBlue,
+		SelectionMarkerColor: tcell.ColorYellow,
+		SearchLabelColor:     tcell.ColorPurple,
 
 		// tview global styles - use terminal default colors for better compatibility
 		// By default, tview uses hardcoded colors (like tcell.ColorBlack) which don't

@@ -51,6 +51,7 @@ type AppService struct {
 	deps             *depIndex       // built lazily from packages
 	depsMu           sync.Mutex      // protects deps (not mu: callers may hold mu)
 	activeSort       models.SortMode
+	selection        selection // packages marked for batch actions
 	brewVersion      string
 
 	// Brewfile support

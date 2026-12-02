@@ -138,7 +138,7 @@ func (l *Layout) setupLayout() {
 		SetBorders(0, 0, 0, 0, widePadding, widePadding)
 
 	l.tableFrame = tview.NewFrame(l.table.Primitive()).
-		SetBorders(0, 0, 0, 0, widePadding, widePadding)
+		SetBorders(0, 0, 0, 0, 1, 0)
 
 	// Left column with search and table
 	l.leftColumn = tview.NewFlex().SetDirection(tview.FlexRow).
@@ -253,7 +253,10 @@ func (l *Layout) Resize(width, height int) {
 		pad = compactPadding
 	}
 	l.filtersArea.SetBorders(0, 0, 0, 0, pad, pad)
-	l.tableFrame.SetBorders(0, 0, 0, 0, pad, pad)
+	// The table draws its own selection markers ("▶ " and " ◀", plus the
+	// separator tview puts after its last column), so its frame only pads
+	// the left by one: both markers then sit one column in from the border.
+	l.tableFrame.SetBorders(0, 0, 0, 0, 1, 0)
 
 	l.detailsShown = !l.detailsHidden && width > HideDetailsWidth
 	detailsWidth := 0

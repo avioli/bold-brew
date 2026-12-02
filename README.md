@@ -146,7 +146,8 @@ Inside the TUI, press `?` for every shortcut, `a` for package actions, `g` for t
 | `Ctrl+F/B`, `PgDn/PgUp`, `Ctrl+V`/`Alt+V` | Page down/up |
 | `Tab` / `Shift+Tab` | Switch active panel (table, details, log) |
 | `Enter` | Show details (as a popup when the panel is hidden) |
-| `Esc` | Back to table; clear a `gd`/`gu` filter; quit from the table |
+| `Space` | Select or unselect the row (marked with a triangle at each end) and move down |
+| `Esc` | Back to table; clear the selection, then a `gd`/`gu` filter; quit from the table |
 | `?` | Help screen |
 | `q` | Quit |
 | `Q`, `Ctrl+C` | Quit from anywhere. If a command is still running, press again to stop it; its log is printed after the screen is restored |

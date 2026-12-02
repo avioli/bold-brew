@@ -171,6 +171,7 @@ func (s *AppService) setResults(data *[]models.Package, scrollToTop bool) {
 			Size:         s.sizeText(info),
 			NameColor:    tcell.ColorDefault,
 			VersionColor: tcell.ColorDefault,
+			Selected:     s.selection.has(&info),
 		}
 
 		// Name color based on status, description with warning prefix

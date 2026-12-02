@@ -17,9 +17,10 @@ import (
 
 // Help screen sections, in display order.
 const (
-	sectionFilters  = "FILTERS"
-	sectionBrewfile = "BREWFILE"
-	sectionView     = "VIEW"
+	sectionFilters   = "FILTERS"
+	sectionBrewfile  = "BREWFILE"
+	sectionView      = "VIEW"
+	sectionSelection = "SELECTION"
 )
 
 // InputAction represents a user action that can be triggered by a key event.
@@ -80,6 +81,7 @@ type InputService struct {
 	ActionHelp          *InputAction
 	ActionOptions       *InputAction
 	ActionBack          *InputAction
+	ActionToggleSelect  *InputAction
 	ActionQuit          *InputAction
 }
 
@@ -146,6 +148,10 @@ var NewInputService = func(appService *AppService, brewService BrewServiceInterf
 		Key: tcell.KeyRune, Rune: 'o', KeySlug: "o", Name: "Options (settings file)", Section: sectionView,
 		Action: s.handleOptionsEvent,
 	}
+	s.ActionToggleSelect = &InputAction{
+		Key: tcell.KeyRune, Rune: ' ', KeySlug: "Space", Name: "Select or unselect, then move down", Section: sectionSelection,
+		Action: s.toggleSelectedRow,
+	}
 	s.ActionBack = &InputAction{
 		Key: tcell.KeyEsc, Action: s.handleBack,
 	}
@@ -158,7 +164,7 @@ var NewInputService = func(appService *AppService, brewService BrewServiceInterf
 		s.ActionSearch, s.ActionGoMenu, s.ActionMenu, s.ActionFilterPicker, s.ActionSort,
 
 		s.ActionToggleBorders, s.ActionToggleDetails, s.ActionToggleLog, s.ActionOptions, s.ActionNextPanel, s.ActionPrevPanel,
-		s.ActionShowDetails, s.ActionHelp, s.ActionBack, s.ActionQuit,
+		s.ActionShowDetails, s.ActionHelp, s.ActionToggleSelect, s.ActionBack, s.ActionQuit,
 	}
 
 	return s
@@ -382,7 +388,7 @@ func (s *InputService) closeOverlay() {
 // handleBack is called on Esc: from a side panel go back to the table, from
 // the table quit.
 func (s *InputService) handleBack() {
-	if s.focusedPanel() == 0 && s.clearRelationFilter() {
+	if s.focusedPanel() == 0 && (s.clearSelection() || s.clearRelationFilter()) {
 		return
 	}
 	if s.focusedPanel() > 0 {
@@ -462,7 +468,7 @@ func (s *InputService) helpSections() []components.HelpSection {
 
 	sections = append(sections, s.goMenuHelp(), s.actionMenuHelp())
 
-	for _, title := range []string{sectionFilters, sectionBrewfile, sectionView} {
+	for _, title := range []string{sectionFilters, sectionSelection, sectionBrewfile, sectionView} {
 		section := components.HelpSection{Title: title}
 		for _, a := range s.keyActions {
 			if a.Section == title {
