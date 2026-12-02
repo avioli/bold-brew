@@ -1,6 +1,7 @@
 package services
 
 import (
+	"bbrew/internal/config"
 	"bbrew/internal/models"
 	"encoding/json"
 	"fmt"
@@ -753,7 +754,7 @@ func (d *DataProvider) GetPackages() *[]models.Package {
 		packageMap[cask.Token] = pkg
 	}
 
-	newFormulae, newCasks := newPackageNames(getBrewDirs().Cache)
+	newFormulae, newCasks := defaultNewTracker.newPackageNames(getBrewDirs().Cache, config.Get().New)
 
 	*d.allPackages = make([]models.Package, 0, len(packageMap))
 	for _, pkg := range packageMap {

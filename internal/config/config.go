@@ -81,6 +81,15 @@ type Cache struct {
 	APITTLHours int `toml:"api_ttl_hours"` // how long the downloaded formula/cask lists are reused
 }
 
+// New controls which packages the "New" filter shows.
+type New struct {
+	// WindowDays: packages bbrew first saw within this many days are new.
+	WindowDays int `toml:"window_days"`
+	// SinceLastVisit also counts everything first seen since bbrew was last
+	// started, when that is longer ago than the window.
+	SinceLastVisit bool `toml:"since_last_visit"`
+}
+
 // Config is the whole settings file.
 type Config struct {
 	View       View       `toml:"view"`
@@ -89,6 +98,7 @@ type Config struct {
 	Actions    Actions    `toml:"actions"`
 	Vulns      Vulns      `toml:"vulns"`
 	Cache      Cache      `toml:"cache"`
+	New        New        `toml:"new"`
 }
 
 // Default returns the settings used when the file does not set them.
@@ -105,6 +115,7 @@ func Default() Config {
 		Actions: Actions{Confirm: true, ExportPath: "~/Brewfile"},
 		Vulns:   Vulns{MinSeverity: Severities[0]},
 		Cache:   Cache{APITTLHours: 24},
+		New:     New{WindowDays: 7, SinceLastVisit: true},
 	}
 }
 
@@ -113,6 +124,7 @@ const (
 	MinLogHeight = 2
 	MaxLogHeight = 50
 	MaxHours     = 24 * 365
+	MaxDays      = 365
 )
 
 // Normalize replaces invalid values with defaults and clamps numbers, so the
@@ -138,6 +150,7 @@ func (c *Config) Normalize() {
 		c.Cache.APITTLHours = d.Cache.APITTLHours
 	}
 	c.Cache.APITTLHours = min(c.Cache.APITTLHours, MaxHours)
+	c.New.WindowDays = min(max(c.New.WindowDays, 0), MaxDays)
 	if strings.TrimSpace(c.Actions.ExportPath) == "" {
 		c.Actions.ExportPath = d.Actions.ExportPath
 	}
@@ -148,6 +161,9 @@ func (r ReleaseAge) RecentWindow() time.Duration { return time.Duration(r.Recent
 
 // FreshWindow is FreshHours as a duration.
 func (r ReleaseAge) FreshWindow() time.Duration { return time.Duration(r.FreshHours) * time.Hour }
+
+// Window is WindowDays as a duration.
+func (n New) Window() time.Duration { return time.Duration(n.WindowDays) * 24 * time.Hour }
 
 // APITTL is APITTLHours as a duration.
 func (c Cache) APITTL() time.Duration { return time.Duration(c.APITTLHours) * time.Hour }
@@ -211,6 +227,7 @@ const header = `# Bold Brew settings. Edit here or press o in bbrew.
 #
 # [view]         sort: name|downloads|rank|size  filter: none|installed|outdated|leaves|new
 #                kind: all|formulae|casks
+#                (new: first seen by bbrew within new.window_days, or since the last visit)
 # [release_age]  mode: selected (outdated + the selected package) | outdated | off
 #                casks: look up cask dates from the download's Last-Modified header
 #                recent_hours: flag versions younger than this and warn before upgrading
@@ -220,6 +237,8 @@ const header = `# Bold Brew settings. Edit here or press o in bbrew.
 #                greedy: Update all also upgrades casks that update themselves
 # [vulns]        min_severity: any|low|medium|high|critical
 # [cache]        api_ttl_hours: reuse the downloaded formula/cask lists this long
+# [new]          window_days: packages first seen within this many days are new
+#                since_last_visit: also everything since bbrew was last started, if longer
 
 `
 

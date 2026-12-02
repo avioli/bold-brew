@@ -10,7 +10,7 @@ const (
 	StatusInstalled
 	StatusOutdated
 	StatusLeaves
-	StatusNew // new since the last `brew update` that changed the package lists
+	StatusNew // first seen by bbrew recently (see newpackages.go)
 )
 
 // KindFilter narrows packages by their kind.

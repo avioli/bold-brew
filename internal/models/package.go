@@ -24,7 +24,7 @@ type Package struct {
 	Analytics90dRank      int
 	Analytics90dDownloads int
 
-	// New since the last `brew update` that changed the package lists
+	// New: first seen by bbrew recently (see services/newpackages.go)
 	New bool
 
 	// Health status

@@ -19,6 +19,7 @@ const (
 	secActions    = "Actions"
 	secVulns      = "Vulns"
 	secCache      = "Cache"
+	secNew        = "New packages"
 )
 
 // optionField ties an options panel item to the setting it edits.
@@ -100,7 +101,7 @@ func optionFields() []optionField {
 			"installed": "Installed packages only.",
 			"outdated":  "Installed packages with an update available.",
 			"leaves":    "Installed formulae that nothing else depends on.",
-			"new":       "Packages new since the last brew update that changed the lists.",
+			"new":       "Packages bbrew first saw recently (see New packages below).",
 		}),
 		func(c config.Config) string { return c.View.Filter },
 		func(c *config.Config, v string) { c.View.Filter = v })
@@ -212,6 +213,18 @@ func optionFields() []optionField {
 		describe("How long the downloaded formula and cask lists are reused before fetching them again."),
 		func(c config.Config) int { return c.Cache.APITTLHours },
 		func(c *config.Config, v int) { c.Cache.APITTLHours = v })
+
+	number(secNew, "Window, days",
+		describe(fmt.Sprintf("Packages bbrew first saw within this many days count as new, 0 to %d.", config.MaxDays)),
+		func(c config.Config) int { return c.New.WindowDays },
+		func(c *config.Config, v int) { c.New.WindowDays = v })
+	toggle(secNew, "Or since last visit",
+		describeBy("", map[string]string{
+			"yes": "Also everything that arrived since bbrew was last started, when that is longer ago than the window.",
+			"no":  "Only the window, however long bbrew was not used.",
+		}),
+		func(c config.Config) bool { return c.New.SinceLastVisit },
+		func(c *config.Config, v bool) { c.New.SinceLastVisit = v })
 	return fields
 }
 

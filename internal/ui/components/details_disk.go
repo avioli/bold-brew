@@ -17,7 +17,7 @@ func (d *Details) SetDiskUsageFunc(f func(pkg *models.Package) (*models.DiskUsag
 	d.diskUsage = f
 }
 
-// newStatus marks packages that are new since the last brew update.
+// newStatus marks packages that bbrew first saw recently.
 func newStatus(pkg *models.Package) string {
 	if pkg.New {
 		return ", [green]new[-:-:-]"
