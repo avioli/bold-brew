@@ -2,40 +2,103 @@ package services
 
 import (
 	"fmt"
+	"io"
 
 	"bbrew/internal/models"
 	"bbrew/internal/ui/components"
 )
 
 // actionMenuItems returns the entries of the a (actions) menu. Except for
-// Update all and Export, they act on the selected package.
+// Update all, they act on the selected packages when there are any, and
+// otherwise on the package under the cursor.
 func (s *InputService) actionMenuItems() []menuItem {
+	brewSimple := func(command, doing, done string, formulaOnly bool) brewActionSpec {
+		return brewActionSpec{command: command, doing: doing, done: done,
+			formulaOnly: formulaOnly, installedOnly: formulaOnly, typeFlag: !formulaOnly, refresh: formulaOnly}
+	}
+	single := func(spec brewActionSpec) func() { return func() { s.brewAction(spec) } }
+	formulaAction := func(command, verb, past, doing, done string) func() {
+		return s.onSelection(selectionAction{
+			verb: verb, past: past, doing: doing, done: done,
+			skip: installedFormula, brew: []string{command}, refresh: true,
+		}, single(brewSimple(command, doing, done, true)))
+	}
+	service := func(command, verb, past, doing, done string) func() {
+		return s.onSelection(selectionAction{
+			verb: verb, past: past, doing: doing, done: done,
+			skip: func(p *models.Package) string {
+				if p.Type != models.PackageTypeFormula || p.Formula == nil || p.Formula.Service == nil {
+					return "no service"
+				}
+				return notInstalled(p)
+			},
+			brew: []string{"services", command}, perPackage: true,
+		}, func() { s.serviceAction(command, doing, done) })
+	}
+
 	return []menuItem{
-		{'i', "Install", s.handleInstallPackageEvent},
-		{'u', "Update", s.handleUpdatePackageEvent},
-		{'r', "Remove", s.handleRemovePackageEvent},
-		{'I', "Reinstall", s.handleReinstallEvent},
-		{'U', "Update all outdated", s.handleUpdateAllPackagesEvent},
-		{'F', "Fetch (download only)", func() {
-			s.brewAction(brewActionSpec{command: "fetch", doing: "Fetching", done: "Fetched", typeFlag: true})
-		}},
-		{'p', "Pin (exclude from Update all)", func() {
-			s.brewAction(brewActionSpec{command: "pin", doing: "Pinning", done: "Pinned", formulaOnly: true, installedOnly: true, refresh: true})
-		}},
-		{'P', "Unpin", func() {
-			s.brewAction(brewActionSpec{command: "unpin", doing: "Unpinning", done: "Unpinned", formulaOnly: true, installedOnly: true, refresh: true})
-		}},
-		{'l', "Link", func() {
-			s.brewAction(brewActionSpec{command: "link", doing: "Linking", done: "Linked", formulaOnly: true, installedOnly: true, refresh: true})
-		}},
-		{'L', "Unlink", func() {
-			s.brewAction(brewActionSpec{command: "unlink", doing: "Unlinking", done: "Unlinked", formulaOnly: true, installedOnly: true, refresh: true})
-		}},
-		{'s', "Start service", func() { s.serviceAction("start", "Starting", "Started") }},
-		{'S', "Stop service", func() { s.serviceAction("stop", "Stopping", "Stopped") }},
-		{'T', "Restart service", func() { s.serviceAction("restart", "Restarting", "Restarted") }},
-		{'v', "Vulnerability scan", s.handleVulnScanEvent},
-		{'e', "Export installed to a Brewfile (see options)", s.handleExportEvent},
+		{'i', "Install", s.onSelection(selectionAction{
+			verb: "install", past: "installed", doing: "Installing", done: "Installed",
+			skip: func(p *models.Package) string {
+				if p.LocallyInstalled {
+					return "already installed"
+				}
+				return ""
+			},
+			brew: []string{"install"}, typeFlag: true,
+			flatpak: func(p models.Package, w io.Writer) error { return s.flatpakService.InstallPackage(p, w) },
+			mas:     func(p models.Package, w io.Writer) error { return s.appService.masService.InstallApp(p, w) },
+			release: true, refresh: true,
+		}, s.handleInstallPackageEvent)},
+		{'u', "Update", s.onSelection(selectionAction{
+			verb: "update", past: "updated", doing: "Updating", done: "Updated",
+			skip: func(p *models.Package) string {
+				if r := notInstalled(p); r != "" {
+					return r
+				}
+				if !p.Outdated && p.Type != models.PackageTypeFlatpak {
+					return "up to date"
+				}
+				return ""
+			},
+			brew: []string{"upgrade"}, typeFlag: true,
+			flatpak: func(p models.Package, w io.Writer) error { return s.flatpakService.UpdatePackage(p, w) },
+			release: true, refresh: true,
+		}, s.handleUpdatePackageEvent)},
+		{'r', "Remove", s.onSelection(selectionAction{
+			verb: "remove", past: "removed", doing: "Removing", done: "Removed",
+			skip: notInstalled, brew: []string{"uninstall"}, typeFlag: true,
+			flatpak: func(p models.Package, w io.Writer) error { return s.flatpakService.RemovePackage(p, w) },
+			mas:     func(p models.Package, w io.Writer) error { return s.appService.masService.RemoveApp(p, w) },
+			refresh: true,
+		}, s.handleRemovePackageEvent)},
+		{'I', "Reinstall", s.onSelection(selectionAction{
+			verb: "reinstall", past: "reinstalled", doing: "Reinstalling", done: "Reinstalled",
+			skip: notInstalled, brew: []string{"reinstall"}, typeFlag: true, refresh: true,
+		}, s.handleReinstallEvent)},
+		{'U', "Update all outdated (ignores the selection)", s.handleUpdateAllPackagesEvent},
+		{'F', "Fetch (download only)", s.onSelection(selectionAction{
+			verb: "fetch", past: "fetched", doing: "Fetching", done: "Fetched",
+			brew: []string{"fetch"}, typeFlag: true,
+		}, single(brewSimple("fetch", "Fetching", "Fetched", false)))},
+		{'p', "Pin (exclude from Update all)", formulaAction("pin", "pin", "pinned", "Pinning", "Pinned")},
+		{'P', "Unpin", formulaAction("unpin", "unpin", "unpinned", "Unpinning", "Unpinned")},
+		{'l', "Link", formulaAction("link", "link", "linked", "Linking", "Linked")},
+		{'L', "Unlink", formulaAction("unlink", "unlink", "unlinked", "Unlinking", "Unlinked")},
+		{'s', "Start service", service("start", "start", "started", "Starting", "Started")},
+		{'S', "Stop service", service("stop", "stop", "stopped", "Stopping", "Stopped")},
+		{'T', "Restart service", service("restart", "restart", "restarted", "Restarting", "Restarted")},
+		{'v', "Vulnerability scan", s.onSelection(selectionAction{
+			verb: "scan", past: "scanned", doing: "Scanning", done: "Scanned",
+			skip: func(p *models.Package) string {
+				if p.Type != models.PackageTypeFormula {
+					return "not a formula"
+				}
+				return ""
+			},
+			run: s.scanVulns,
+		}, s.handleVulnScanEvent)},
+		{'e', "Export to a Brewfile: the selection, or all installed", s.handleExportEvent},
 	}
 }
 
@@ -50,7 +113,11 @@ func (s *InputService) actionMenuHelp() components.HelpSection {
 
 // handleActionMenuEvent opens the a menu.
 func (s *InputService) handleActionMenuEvent() {
-	s.showMenu(" Actions ", s.actionMenuItems())
+	title := " Actions "
+	if n := s.appService.selection.len(); n > 0 {
+		title = fmt.Sprintf(" Actions: %d selected ", n)
+	}
+	s.showMenu(title, s.actionMenuItems())
 }
 
 // brewActionSpec describes a simple brew command run on the selected package.
@@ -137,4 +204,18 @@ func (s *InputService) handleReinstallEvent() {
 		s.closeModal()
 		s.brewAction(brewActionSpec{command: "reinstall", doing: "Reinstalling", done: "Reinstalled", typeFlag: true, refresh: true})
 	})
+}
+
+// scanVulns runs brew vulns on one formula for a batch scan, writing a
+// one-line summary to the Log after brew's own output.
+func (s *InputService) scanVulns(p models.Package, w io.Writer) error {
+	if !s.appService.vulnsService.IsAvailable() {
+		return errVulnsUnavailable
+	}
+	vulns, err := s.appService.vulnsService.ScanPackage(p.Name, w)
+	if err != nil {
+		return err
+	}
+	_, _ = fmt.Fprintf(w, "%s: %d vulnerabilit%s found\n", p.Name, len(vulns), pluralY(len(vulns)))
+	return nil
 }

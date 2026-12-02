@@ -85,8 +85,11 @@ func newSimUI(t *testing.T) (*AppService, *InputService, tcell.SimulationScreen)
 		s.layout.Resize(w, h)
 		return false
 	})
-	go func() { _ = s.app.Run() }()
-	t.Cleanup(s.app.Stop)
+	stopped := make(chan struct{})
+	go func() { _ = s.app.Run(); close(stopped) }()
+	// Wait for the event loop to exit, so that work still queued by
+	// background goroutines cannot draw while the next test sets up tview.
+	t.Cleanup(func() { s.app.Stop(); <-stopped })
 	waitFor(t, s.app, screen, "Help") // Run re-initialises the screen to 80x25
 	screen.SetSize(120, 40)
 	s.app.QueueUpdateDraw(func() {})

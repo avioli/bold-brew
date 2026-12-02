@@ -115,7 +115,7 @@ func (s *InputService) showSelectionCount() {
 // selectMenuItems returns the entries of the v (select) menu. They work on
 // the packages shown, so a filter or search narrows them first.
 func (s *InputService) selectMenuItems() []menuItem {
-	shown := func(p *models.Package) bool { return true }
+	shown := func(*models.Package) bool { return true }
 	outdated := func(p *models.Package) bool { return p.LocallyInstalled && p.Outdated }
 	leaves := func(p *models.Package) bool { return p.LocallyInstalled && p.InstalledOnRequest }
 	recent := func(p *models.Package) bool {

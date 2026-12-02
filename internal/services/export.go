@@ -22,6 +22,12 @@ func (s *AppService) ExportBrewfile() (string, error) {
 	if packages == nil || len(*packages) == 0 {
 		return "", fmt.Errorf("no packages loaded")
 	}
+	return exportBrewfile(*packages)
+}
+
+// exportBrewfile writes the installed formulae and casks among packages,
+// with their taps, to the configured Brewfile.
+func exportBrewfile(packages []models.Package) (string, error) {
 
 	var taps []string
 	var formulae []string
@@ -29,7 +35,7 @@ func (s *AppService) ExportBrewfile() (string, error) {
 
 	tapSet := make(map[string]bool)
 
-	for _, pkg := range *packages {
+	for _, pkg := range packages {
 		if !pkg.LocallyInstalled {
 			continue
 		}

@@ -55,7 +55,7 @@ Bold Brew is the **official Terminal UI** for managing Homebrew in [**Project Bl
 ## Features
 
 ### Package Management
-Manage **Homebrew formulae**, **casks**, **Flatpak**, and **Mac App Store** apps from one interface. The actions menu (`a`) installs, updates, removes, reinstalls, fetches, pins, links, and starts or stops services, with confirmation dialogs and output streamed to the Log panel.
+Manage **Homebrew formulae**, **casks**, **Flatpak**, and **Mac App Store** apps from one interface. Select packages with `Space` or the select menu (`v`) to act on many at once. The actions menu (`a`) installs, updates, removes, reinstalls, fetches, pins, links, and starts or stops services, with confirmation dialogs and output streamed to the Log panel.
 
 ### Discovery and Filtering
 Fast search across 15,000+ packages. The filter picker (`f`) stacks installed, outdated, leaves, new (packages added to Homebrew in the last 7 days or since you last opened bbrew, whichever is longer; tagged `[NEW]`) and deprecated/disabled, so outdated + leaves shows just the outdated packages you installed yourself; add formulae or casks on top, and the panel title follows along ("Outdated Cask Leaves"). Jump to a package's dependencies (`gd`) or to what depends on it (`gu`). Sort by name, download popularity, rank, or disk size. See type indicators `[F]` `[C]` `[M]` at a glance.
@@ -192,19 +192,27 @@ them. The panel title shows how many are selected.
 
 ### Actions Menu (`a`)
 
+With packages selected (`Space`, `v`), every action but Update all works on
+the selection, and the menu title shows how many. Install, update, remove,
+reinstall and fetch run one `brew` command for the formulae and one for the
+casks; services and vulnerability scans go one package at a time. Packages
+an action does not apply to (casks for pin or link, packages that are not
+installed for remove) are listed, with the offer to unselect them and go on.
+The selection is cleared when the action succeeds.
+
 | Key | Action |
 |-----|--------|
 | `ai` | Install selected |
 | `au` | Update selected |
 | `ar` | Remove selected |
 | `aI` | Reinstall selected |
-| `aU` | Update all outdated |
+| `aU` | Update all outdated (ignores the selection) |
 | `aF` | Fetch (download without installing) |
 | `ap` / `aP` | Pin / unpin a formula (pinned formulae are skipped by Update all) |
 | `al` / `aL` | Link / unlink a formula |
 | `as` / `aS` / `aT` | Start / stop / restart a formula's service (`brew services`) |
 | `av` | Vulnerability scan |
-| `ae` | Export installed packages to a Brewfile (`~/Brewfile`, see Settings) |
+| `ae` | Export to a Brewfile (`~/Brewfile`, see Settings): the selected installed packages, or all installed |
 
 ### Brewfile Mode
 

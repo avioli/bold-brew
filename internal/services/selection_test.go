@@ -1,9 +1,13 @@
 package services
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"bbrew/internal/config"
 	"bbrew/internal/models"
 
 	"github.com/gdamore/tcell/v2"
@@ -148,4 +152,130 @@ func TestSelectMenu(t *testing.T) {
 	waitFor(t, s.app, screen, "Select all shown")
 	key('a')
 	waitFor(t, s.app, screen, "Formulas & Casks (3 selected)")
+}
+
+// fakeBrew puts a brew on PATH that records its arguments, one call a line.
+func fakeBrew(t *testing.T) (calls func() []string) {
+	t.Helper()
+	dir := t.TempDir()
+	log := filepath.Join(dir, "calls")
+	script := "#!/bin/sh\necho \"$*\" >> " + log + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "brew"), []byte(script), 0o700); err != nil { // #nosec G306 -- must be executable
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return func() []string {
+		b, _ := os.ReadFile(log)
+		return strings.Fields(strings.ReplaceAll(strings.TrimSpace(string(b)), " ", "_"))
+	}
+}
+
+// stubData serves a fixed package list, so a refresh after an action works.
+type stubData struct {
+	DataProviderInterface
+	pkgs []models.Package
+}
+
+func (d *stubData) SetupData(bool) error                        { return nil }
+func (d *stubData) FetchInstalledCaskNames() map[string]bool    { return d.installed() }
+func (d *stubData) FetchInstalledFormulaNames() map[string]bool { return d.installed() }
+func (d *stubData) installed() map[string]bool {
+	m := map[string]bool{}
+	for _, p := range d.pkgs {
+		m[p.Name] = p.LocallyInstalled
+	}
+	return m
+}
+func (d *stubData) GetPackages() *[]models.Package {
+	p := append([]models.Package{}, d.pkgs...)
+	return &p
+}
+
+func selectAll(t *testing.T, s *AppService, screen tcell.SimulationScreen, pkgs []models.Package) {
+	t.Helper()
+	s.app.QueueUpdateDraw(func() {
+		s.dataProvider = &stubData{pkgs: pkgs}
+		*s.packages = pkgs
+		*s.filteredPackages = pkgs
+		s.setResults(s.filteredPackages, true)
+	})
+	waitFor(t, s.app, screen, pkgs[len(pkgs)-1].Name)
+	screen.InjectKey(tcell.KeyRune, 'v', tcell.ModNone)
+	waitFor(t, s.app, screen, "Select all shown")
+	screen.InjectKey(tcell.KeyRune, 'a', tcell.ModNone)
+	waitFor(t, s.app, screen, "selected)")
+}
+
+func waitCalls(t *testing.T, calls func() []string, want string) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		var kept []string
+		for _, c := range calls() {
+			if !strings.HasPrefix(c, "--") { // brew --cellar etc. from the refresh
+				kept = append(kept, c)
+			}
+		}
+		got := strings.Join(kept, " ")
+		if got == want {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("brew calls:\n got %q\nwant %q", got, want)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestSelectionRemoveRunsOneCallPerType(t *testing.T) {
+	config.Set(config.Default())
+	calls := fakeBrew(t)
+	s, _, screen := newSimUI(t)
+	selectAll(t, s, screen, []models.Package{
+		{Name: "alpha", Type: models.PackageTypeFormula, LocallyInstalled: true},
+		{Name: "beta", Type: models.PackageTypeFormula, LocallyInstalled: true},
+		{Name: "gamma", Type: models.PackageTypeCask, LocallyInstalled: true},
+	})
+	screen.InjectKey(tcell.KeyRune, 'a', tcell.ModNone)
+	waitFor(t, s.app, screen, "Actions: 3 selected")
+	screen.InjectKey(tcell.KeyRune, 'r', tcell.ModNone)
+	waitFor(t, s.app, screen, "Remove 3 packages?")
+	screen.InjectKey(tcell.KeyEnter, 0, tcell.ModNone)
+	waitCalls(t, calls, "uninstall_--formula_alpha_beta uninstall_--cask_gamma")
+	waitCleared(t, s)
+}
+
+func TestSelectionPinOffersToUnselectCasks(t *testing.T) {
+	config.Set(config.Default())
+	calls := fakeBrew(t)
+	s, _, screen := newSimUI(t)
+	pkgs := []models.Package{
+		{Name: "alpha", Type: models.PackageTypeFormula, LocallyInstalled: true},
+		{Name: "gamma", Type: models.PackageTypeCask, LocallyInstalled: true},
+	}
+	selectAll(t, s, screen, pkgs)
+	screen.InjectKey(tcell.KeyRune, 'a', tcell.ModNone)
+	waitFor(t, s.app, screen, "Actions: 2 selected")
+	screen.InjectKey(tcell.KeyRune, 'p', tcell.ModNone)
+	waitFor(t, s.app, screen, "Unselect them and pin the other 1?")
+	screen.InjectKey(tcell.KeyEnter, 0, tcell.ModNone) // unselect gamma
+	waitFor(t, s.app, screen, "Pin 1 package?")
+	screen.InjectKey(tcell.KeyEnter, 0, tcell.ModNone)
+	waitCalls(t, calls, "pin_alpha")
+	waitCleared(t, s)
+}
+
+// waitCleared waits for a successful action to clear the selection.
+func waitCleared(t *testing.T, s *AppService) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for s.selection.len() != 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("selection not cleared after the action")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	done := make(chan struct{}) // let the clearing update finish
+	s.app.QueueUpdate(func() { close(done) })
+	<-done
 }

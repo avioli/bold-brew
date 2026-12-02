@@ -653,8 +653,16 @@ func (s *InputService) handleSortEvent() {
 }
 
 // handleExportEvent exports installed packages to the configured Brewfile.
+// With a selection, only the selected installed formulae and casks are
+// written.
 func (s *InputService) handleExportEvent() {
-	path, err := s.appService.ExportBrewfile()
+	var path string
+	var err error
+	if sel := s.appService.selectedPackages(); len(sel) > 0 {
+		path, err = exportBrewfile(sel)
+	} else {
+		path, err = s.appService.ExportBrewfile()
+	}
 	if err != nil {
 		s.layout.GetNotifier().ShowError(fmt.Sprintf("Export failed: %v", err))
 		return
