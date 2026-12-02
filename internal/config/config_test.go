@@ -82,3 +82,18 @@ func TestDir(t *testing.T) {
 		t.Errorf("got %s", got)
 	}
 }
+
+func TestNormalizeFilter(t *testing.T) {
+	for in, want := range map[string]string{
+		"":                   "none",
+		"bogus":              "none",
+		"Leaves + Outdated":  "outdated+leaves",
+		"new+new+deprecated": "new+deprecated",
+		"none+installed":     "installed",
+		"installed":          "installed",
+	} {
+		if got := normalizeFilter(in); got != want {
+			t.Errorf("normalizeFilter(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

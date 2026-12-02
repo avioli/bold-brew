@@ -536,8 +536,9 @@ func (s *InputService) updateFilterUI() {
 	s.layout.SetPackagesTitle(s.appService.activeFilter.Title())
 }
 
-// handleFilterPickerEvent shows a picker to combine a status filter
-// (installed, outdated, leaves) with a kind filter (formulae, casks).
+// handleFilterPickerEvent shows a picker to stack status filters
+// (installed, outdated, leaves, new, deprecated) and pick a kind filter
+// (formulae, casks).
 func (s *InputService) handleFilterPickerEvent() {
 	// The picker takes over from a dependency filter.
 	s.clearRelationFilter()
@@ -546,23 +547,32 @@ func (s *InputService) handleFilterPickerEvent() {
 		label    string
 		shortcut rune
 		active   func() bool
+		implied  func() bool // shown dimmed: in effect because of another filter
 		toggle   func()
 	}
+	never := func() bool { return false }
 	filter := &s.appService.activeFilter
 	options := []option{
-		{"None", 'n', filter.IsNone, func() { *filter = PackageFilter{} }},
-		{"Installed", 'i', func() bool { return filter.Status == StatusInstalled }, func() { filter.ToggleStatus(StatusInstalled) }},
-		{"Outdated", 'o', func() bool { return filter.Status == StatusOutdated }, func() { filter.ToggleStatus(StatusOutdated) }},
-		{"Leaves", 'l', func() bool { return filter.Status == StatusLeaves }, func() { filter.ToggleStatus(StatusLeaves) }},
-		{"New (recently added)", 'w', func() bool { return filter.Status == StatusNew }, func() { filter.ToggleStatus(StatusNew) }},
-		{"Formulae", 'f', func() bool { return filter.Kind == KindFormulae }, func() { filter.ToggleKind(KindFormulae) }},
-		{"Casks", 'c', func() bool { return filter.Kind == KindCasks }, func() { filter.ToggleKind(KindCasks) }},
+		{"None", 'n', func() bool { return filter.IsNone() }, never, func() { *filter = PackageFilter{} }},
 	}
+	status := func(label string, key rune, st StatusFilter, implied func() bool) {
+		options = append(options, option{label, key,
+			func() bool { return filter.Has(st) }, implied, func() { filter.ToggleStatus(st) }})
+	}
+	status("Installed", 'i', StatusInstalled, func() bool { return filter.InstalledImplied() })
+	status("Outdated", 'o', StatusOutdated, never)
+	status("Leaves", 'l', StatusLeaves, never)
+	status("New (recently added)", 'w', StatusNew, never)
+	status("Deprecated / disabled", 'd', StatusDeprecated, never)
+	options = append(options,
+		option{"Formulae", 'f', func() bool { return filter.Kind == KindFormulae }, never, func() { filter.ToggleKind(KindFormulae) }},
+		option{"Casks", 'c', func() bool { return filter.Kind == KindCasks }, never, func() { filter.ToggleKind(KindCasks) }},
+	)
 
 	// List rows: the options, with separators after None and before
 	// Formulae (status filters in between, kind filters after).
 	const separator = -1
-	rows := []int{0, separator, 1, 2, 3, 4, separator, 5, 6} // option index per row
+	rows := []int{0, separator, 1, 2, 3, 4, 5, separator, 6, 7} // option index per row
 	keys := make([]rune, len(rows))
 	for r, o := range rows {
 		if o != separator {
@@ -577,11 +587,20 @@ func (s *InputService) handleFilterPickerEvent() {
 				list.SetItemText(r, "[::d]────────────────────[::-]", "")
 				continue
 			}
-			mark := "○"
-			if options[o].active() {
-				mark = "●"
+			opt := options[o]
+			switch {
+			case opt.implied():
+				// Dimmed, so it reads as in effect but not set on its own.
+				format := "[::d]◌ %c %s (implied)[::-]"
+				if s.appService.noColor {
+					format = "◌ (%c) %s (implied)"
+				}
+				list.SetItemText(r, fmt.Sprintf(format, opt.shortcut, tview.Escape(opt.label)), "")
+			case opt.active():
+				list.SetItemText(r, "● "+s.menuLabel(opt.shortcut, opt.label), "")
+			default:
+				list.SetItemText(r, "○ "+s.menuLabel(opt.shortcut, opt.label), "")
 			}
-			list.SetItemText(r, mark+" "+s.menuLabel(options[o].shortcut, options[o].label), "")
 		}
 	}
 	// Toggling keeps the picker open, so filters can be combined.

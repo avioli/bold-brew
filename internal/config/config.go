@@ -22,8 +22,10 @@ import (
 // Allowed values of the enum settings, in the order the options panel lists
 // them. The first is the default.
 var (
-	SortModes       = []string{"name", "downloads", "rank", "size"}
-	StatusFilters   = []string{"none", "installed", "outdated", "leaves", "new"}
+	SortModes = []string{"name", "downloads", "rank", "size"}
+	// StatusFilters are the words of view.filter: "none", or one or more of
+	// the rest joined with "+", e.g. "outdated+leaves".
+	StatusFilters   = []string{"none", "installed", "outdated", "leaves", "new", "deprecated"}
 	KindFilters     = []string{"all", "formulae", "casks"}
 	ReleaseAgeModes = []string{"selected", "outdated", "off"}
 	Severities      = []string{"any", "low", "medium", "high", "critical"}
@@ -32,7 +34,7 @@ var (
 // View holds how the main screen starts.
 type View struct {
 	Sort      string `toml:"sort"`   // see SortModes
-	Filter    string `toml:"filter"` // see StatusFilters
+	Filter    string `toml:"filter"` // see StatusFilters, e.g. "outdated+leaves"
 	Kind      string `toml:"kind"`   // see KindFilters
 	Borders   bool   `toml:"borders"`
 	Details   bool   `toml:"details"`
@@ -138,7 +140,7 @@ func (c *Config) Normalize() {
 		}
 	}
 	enum(&c.View.Sort, SortModes, d.View.Sort)
-	enum(&c.View.Filter, StatusFilters, d.View.Filter)
+	c.View.Filter = normalizeFilter(c.View.Filter)
 	enum(&c.View.Kind, KindFilters, d.View.Kind)
 	enum(&c.ReleaseAge.Mode, ReleaseAgeModes, d.ReleaseAge.Mode)
 	enum(&c.Vulns.MinSeverity, Severities, d.Vulns.MinSeverity)
@@ -154,6 +156,25 @@ func (c *Config) Normalize() {
 	if strings.TrimSpace(c.Actions.ExportPath) == "" {
 		c.Actions.ExportPath = d.Actions.ExportPath
 	}
+}
+
+// normalizeFilter keeps the known words of a view.filter setting, in the
+// StatusFilters order and without repeats; nothing left gives "none".
+func normalizeFilter(v string) string {
+	words := strings.Split(strings.ToLower(v), "+")
+	for i := range words {
+		words[i] = strings.TrimSpace(words[i])
+	}
+	var keep []string
+	for _, w := range StatusFilters[1:] {
+		if slices.Contains(words, w) {
+			keep = append(keep, w)
+		}
+	}
+	if len(keep) == 0 {
+		return StatusFilters[0]
+	}
+	return strings.Join(keep, "+")
 }
 
 // RecentWindow is RecentHours as a duration (0 turns the warnings off).
@@ -225,9 +246,10 @@ func Load(path string) (Config, error) {
 const header = `# Bold Brew settings. Edit here or press o in bbrew.
 # Missing keys use their defaults; invalid values are replaced on load.
 #
-# [view]         sort: name|downloads|rank|size  filter: none|installed|outdated|leaves|new
+# [view]         sort: name|downloads|rank|size
+#                filter: none, or installed|outdated|leaves|new|deprecated joined with +,
+#                  e.g. "outdated+leaves"; every one must match (new: see [new])
 #                kind: all|formulae|casks
-#                (new: first seen by bbrew within new.window_days, or since the last visit)
 # [release_age]  mode: selected (outdated + the selected package) | outdated | off
 #                casks: look up cask dates from the download's Last-Modified header
 #                recent_hours: flag versions younger than this and warn before upgrading

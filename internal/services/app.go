@@ -329,19 +329,9 @@ func sortModeFromConfig(name string) models.SortMode {
 	return models.SortByName
 }
 
-// filterFromConfig maps the view.filter and view.kind settings to a filter.
+// filterFromConfig maps the view.filter (e.g. "outdated+leaves") and view.kind settings to a filter.
 func filterFromConfig(status, kind string) PackageFilter {
-	var f PackageFilter
-	switch status {
-	case "installed":
-		f.Status = StatusInstalled
-	case "outdated":
-		f.Status = StatusOutdated
-	case "leaves":
-		f.Status = StatusLeaves
-	case "new":
-		f.Status = StatusNew
-	}
+	f := PackageFilter{Status: parseStatus(status)}
 	switch kind {
 	case "formulae":
 		f.Kind = KindFormulae

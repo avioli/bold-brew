@@ -95,14 +95,9 @@ func optionFields() []optionField {
 		}),
 		func(c config.Config) string { return c.View.Sort },
 		func(c *config.Config, v string) { c.View.Sort = v })
-	choice(secView, "Start filter", config.StatusFilters,
-		describeBy("Filter at start (f opens the filter picker).", map[string]string{
-			"none":      "All packages.",
-			"installed": "Installed packages only.",
-			"outdated":  "Installed packages with an update available.",
-			"leaves":    "Installed formulae that nothing else depends on.",
-			"new":       "Packages bbrew first saw recently (see New packages below).",
-		}),
+	text(secView, "Start filter",
+		describe("Filter at start (f opens the filter picker): none, or any of installed, outdated, "+
+			"leaves, new, deprecated joined with +, e.g. outdated+leaves. Every one must match."),
 		func(c config.Config) string { return c.View.Filter },
 		func(c *config.Config, v string) { c.View.Filter = v })
 	choice(secView, "Start kind", config.KindFilters,

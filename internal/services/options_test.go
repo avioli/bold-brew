@@ -114,13 +114,13 @@ func TestOptionsPanel(t *testing.T) {
 	// j moves and the description follows; l changes the value and its
 	// description.
 	key(tcell.KeyRune, 'j')
-	waitFor(t, s.app, screen, "All packages.")
+	waitFor(t, s.app, screen, "e.g. outdated+leaves")
+	key(tcell.KeyRune, 'j')
 	key(tcell.KeyRune, 'l')
-	waitFor(t, s.app, screen, "Installed packages only.")
+	waitFor(t, s.app, screen, "Formulae only.")
 	key(tcell.KeyRune, 'h')
 
-	// Borders: Ctrl+N twice, Q is not quit, Space switches it off.
-	key(tcell.KeyCtrlN, 0)
+	// Borders: Ctrl+N, Q is not quit, Space switches it off.
 	key(tcell.KeyCtrlN, 0)
 	waitFor(t, s.app, screen, "▸ Borders")
 	key(tcell.KeyRune, 'Q')
