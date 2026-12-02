@@ -37,11 +37,12 @@ const (
 	downloadsComfortWidth = 102
 	sortIndicator         = " ▼"
 
-	// Every row has a one column selection marker at each end, each with a
-	// separator column on its inner side: "▶ [F] ... 1kb ◀".
+	// Every row has a selection marker at each end: " ▶ [F] ... 1kb ◀ ".
+	// The left marker column is two wide (" ▶"), so that with the separator
+	// tview puts after the last column, the cursor highlight is even.
 	markerLeft   = '▶'
 	markerRight  = '◀'
-	markerWidths = 4
+	markerWidths = 5
 )
 
 // Row is the display data for one package row. Text fields are plain text
@@ -381,9 +382,8 @@ func (t *Table) render(width int) {
 	view.Clear()
 
 	last := len(l.columns) + 1 // position of the right marker
-	for _, pos := range []int{0, last} {
-		view.SetCell(0, pos, &tview.TableCell{NotSelectable: true, MaxWidth: 1})
-	}
+	view.SetCell(0, 0, &tview.TableCell{Text: "  ", NotSelectable: true, MaxWidth: 2})
+	view.SetCell(0, last, &tview.TableCell{NotSelectable: true, MaxWidth: 1})
 
 	// Header cells are padded to the full column width, data cells are capped
 	// at it, so every column has a stable width regardless of scrolling.
@@ -416,9 +416,9 @@ func (t *Table) render(width int) {
 func (t *Table) renderRow(i int) {
 	l, r, view := t.layout, t.rows[i], t.view.Table
 	row := i + 1
-	left, right := t.markerCell(" "), t.markerCell(" ")
+	left, right := t.markerCell("  "), t.markerCell(" ")
 	if r.Selected {
-		left, right = t.markerCell(string(markerLeft)), t.markerCell(string(markerRight))
+		left, right = t.markerCell(" "+string(markerLeft)), t.markerCell(string(markerRight))
 	}
 	view.SetCell(row, 0, left)
 	view.SetCell(row, len(l.columns)+1, right)
@@ -449,7 +449,7 @@ func (t *Table) renderRow(i int) {
 }
 
 func (t *Table) markerCell(text string) *tview.TableCell {
-	return tview.NewTableCell(text).SetMaxWidth(1).SetSelectable(true).
+	return tview.NewTableCell(text).SetMaxWidth(len([]rune(text))).SetSelectable(true).
 		SetTextColor(t.theme.SelectionMarkerColor).SetAttributes(tcell.AttrBold)
 }
 
@@ -472,7 +472,7 @@ func (t *Table) drawScrollHints(screen tcell.Screen, x, y, width int) {
 	l := t.layout
 	style := tcell.StyleDefault.Foreground(t.theme.TableHeaderColor).Background(t.theme.DefaultBgColor)
 	if l.offset > 0 {
-		screen.SetContent(x+2+l.widths[ColType]+1+l.widths[ColName], y, '‹', nil, style)
+		screen.SetContent(x+3+l.widths[ColType]+1+l.widths[ColName], y, '‹', nil, style)
 	}
 	if l.offset < l.maxOffset {
 		screen.SetContent(x+width-1, y, '›', nil, style)
