@@ -82,6 +82,7 @@ type InputService struct {
 	ActionOptions       *InputAction
 	ActionBack          *InputAction
 	ActionToggleSelect  *InputAction
+	ActionSelectMenu    *InputAction
 	ActionQuit          *InputAction
 }
 
@@ -152,6 +153,9 @@ var NewInputService = func(appService *AppService, brewService BrewServiceInterf
 		Key: tcell.KeyRune, Rune: ' ', KeySlug: "Space", Name: "Select or unselect, then move down", Section: sectionSelection,
 		Action: s.toggleSelectedRow,
 	}
+	s.ActionSelectMenu = &InputAction{
+		Key: tcell.KeyRune, Rune: 'v', Action: s.handleSelectMenuEvent,
+	}
 	s.ActionBack = &InputAction{
 		Key: tcell.KeyEsc, Action: s.handleBack,
 	}
@@ -164,7 +168,7 @@ var NewInputService = func(appService *AppService, brewService BrewServiceInterf
 		s.ActionSearch, s.ActionGoMenu, s.ActionMenu, s.ActionFilterPicker, s.ActionSort,
 
 		s.ActionToggleBorders, s.ActionToggleDetails, s.ActionToggleLog, s.ActionOptions, s.ActionNextPanel, s.ActionPrevPanel,
-		s.ActionShowDetails, s.ActionHelp, s.ActionToggleSelect, s.ActionBack, s.ActionQuit,
+		s.ActionShowDetails, s.ActionHelp, s.ActionToggleSelect, s.ActionSelectMenu, s.ActionBack, s.ActionQuit,
 	}
 
 	return s
@@ -466,7 +470,7 @@ func (s *InputService) helpSections() []components.HelpSection {
 		}},
 	}
 
-	sections = append(sections, s.goMenuHelp(), s.actionMenuHelp())
+	sections = append(sections, s.goMenuHelp(), s.actionMenuHelp(), s.selectMenuHelp())
 
 	for _, title := range []string{sectionFilters, sectionSelection, sectionBrewfile, sectionView} {
 		section := components.HelpSection{Title: title}

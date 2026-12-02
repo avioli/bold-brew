@@ -3,6 +3,7 @@ package ui
 import (
 	"bbrew/internal/ui/components"
 	"bbrew/internal/ui/theme"
+	"fmt"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
@@ -50,6 +51,8 @@ type LayoutInterface interface {
 	DetailsVisible() bool
 	// SetPackagesTitle sets the title of the package panel, e.g. "Installed Casks".
 	SetPackagesTitle(title string)
+	// SetSelectedCount shows "(n selected)" after the package panel title.
+	SetSelectedCount(n int)
 	Width() int
 	Height() int
 
@@ -106,6 +109,7 @@ type Layout struct {
 	bordersShown  bool // current state
 	detailsShown  bool
 	packagesTitle string
+	selectedCount int
 	dirty         bool
 	theme         *theme.Theme
 }
@@ -282,6 +286,8 @@ func (l *Layout) SetPackagesTitle(title string) {
 	l.packagesTitle = title
 }
 
+func (l *Layout) SetSelectedCount(n int) { l.selectedCount = n }
+
 func (l *Layout) GetSearch() *components.Search         { return l.search }
 func (l *Layout) GetTable() *components.Table           { return l.table }
 func (l *Layout) GetDetails() *components.Details       { return l.details }
@@ -318,7 +324,11 @@ func (l *Layout) drawTitles(screen tcell.Screen) {
 		}
 	}
 
-	title(l.leftColumn, l.packagesTitle, l.table.View().HasFocus(), 1)
+	packages := l.packagesTitle
+	if l.selectedCount > 0 {
+		packages += fmt.Sprintf(" (%d selected)", l.selectedCount)
+	}
+	title(l.leftColumn, packages, l.table.View().HasFocus(), 1)
 	if !l.logHidden {
 		title(l.output.View(), titleOutput, l.output.View().HasFocus(), 1)
 	}

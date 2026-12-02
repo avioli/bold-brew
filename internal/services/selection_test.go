@@ -101,3 +101,51 @@ func TestCursorHighlightIsEven(t *testing.T) {
 		t.Errorf("highlight gap to border: left %d, right %d", gl, gr)
 	}
 }
+
+func TestSelectMenu(t *testing.T) {
+	s, _, screen := newSimUI(t)
+	pkgs := []models.Package{
+		{Name: "alpha", Type: models.PackageTypeFormula, LocallyInstalled: true, Outdated: true},
+		{Name: "beta", Type: models.PackageTypeFormula, LocallyInstalled: true, InstalledOnRequest: true},
+		{Name: "gamma", Type: models.PackageTypeCask},
+	}
+	s.app.QueueUpdateDraw(func() {
+		*s.packages = pkgs
+		*s.filteredPackages = pkgs
+		s.setResults(s.filteredPackages, true)
+	})
+	waitFor(t, s.app, screen, "gamma")
+	key := func(r rune) { screen.InjectKey(tcell.KeyRune, r, tcell.ModNone) }
+	selected := func() (names []string) {
+		done := make(chan struct{})
+		s.app.QueueUpdate(func() {
+			for i := range pkgs {
+				if s.selection.has(&pkgs[i]) {
+					names = append(names, pkgs[i].Name)
+				}
+			}
+			close(done)
+		})
+		<-done
+		return names
+	}
+
+	key('v')
+	waitFor(t, s.app, screen, "Select all shown")
+	key('o')
+	waitFor(t, s.app, screen, "1 package selected")
+	if got := strings.Join(selected(), ","); got != "alpha" {
+		t.Errorf("vo: %s", got)
+	}
+	key('v')
+	waitFor(t, s.app, screen, "Select all shown")
+	key('i')
+	waitFor(t, s.app, screen, "2 packages selected")
+	if got := strings.Join(selected(), ","); got != "beta,gamma" {
+		t.Errorf("vi: %s", got)
+	}
+	key('v')
+	waitFor(t, s.app, screen, "Select all shown")
+	key('a')
+	waitFor(t, s.app, screen, "Formulas & Casks (3 selected)")
+}

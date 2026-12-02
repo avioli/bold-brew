@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"bbrew/internal/models"
+	"bbrew/internal/ui/components"
 )
 
 // selection is the set of packages marked for a batch action. It is keyed by
@@ -38,6 +39,19 @@ func (s *selection) toggle(p *models.Package) bool {
 	}
 	s.keys[k] = true
 	return true
+}
+
+func (s *selection) set(p *models.Package, on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.keys == nil {
+		s.keys = map[string]bool{}
+	}
+	if on {
+		s.keys[selectionKey(p)] = true
+	} else {
+		delete(s.keys, selectionKey(p))
+	}
 }
 
 func (s *selection) len() int {
@@ -76,6 +90,7 @@ func (s *InputService) clearSelection() bool {
 		return false
 	}
 	s.appService.selection.clear()
+	s.layout.SetSelectedCount(0)
 	table := s.layout.GetTable()
 	for i := range *s.appService.filteredPackages {
 		table.SetSelected(i, false)
@@ -86,6 +101,7 @@ func (s *InputService) clearSelection() bool {
 
 func (s *InputService) showSelectionCount() {
 	n := s.appService.selection.len()
+	s.layout.SetSelectedCount(n)
 	switch n {
 	case 0:
 		s.layout.GetNotifier().ShowSuccess("Nothing selected")
@@ -94,4 +110,61 @@ func (s *InputService) showSelectionCount() {
 	default:
 		s.layout.GetNotifier().ShowSuccess(fmt.Sprintf("%d packages selected", n))
 	}
+}
+
+// selectMenuItems returns the entries of the v (select) menu. They work on
+// the packages shown, so a filter or search narrows them first.
+func (s *InputService) selectMenuItems() []menuItem {
+	shown := func(p *models.Package) bool { return true }
+	outdated := func(p *models.Package) bool { return p.LocallyInstalled && p.Outdated }
+	leaves := func(p *models.Package) bool { return p.LocallyInstalled && p.InstalledOnRequest }
+	recent := func(p *models.Package) bool {
+		_, level := s.appService.releaseInfo(*p)
+		return level != components.ReleaseOld
+	}
+	return []menuItem{
+		{'a', "Select all shown", func() { s.selectWhere(shown) }},
+		{'n', "Select none (Esc also clears)", func() { s.clearSelection() }},
+		{'i', "Invert the selection of those shown", s.invertSelection},
+		{'o', "Select outdated shown", func() { s.selectWhere(outdated) }},
+		{'l', "Select leaves shown (installed on request)", func() { s.selectWhere(leaves) }},
+		{'r', "Select recent versions shown", func() { s.selectWhere(recent) }},
+	}
+}
+
+// selectMenuHelp lists the v menu for the help screen.
+func (s *InputService) selectMenuHelp() components.HelpSection {
+	section := components.HelpSection{Title: "SELECT MENU (v, then...)"}
+	for _, item := range s.selectMenuItems() {
+		section.Keys = append(section.Keys, components.HelpKey{Keys: "v" + string(item.key), Description: item.label})
+	}
+	return section
+}
+
+// handleSelectMenuEvent opens the v menu.
+func (s *InputService) handleSelectMenuEvent() {
+	s.showMenu(" Select ", s.selectMenuItems())
+}
+
+// selectWhere adds the shown packages matching match to the selection.
+func (s *InputService) selectWhere(match func(*models.Package) bool) {
+	table := s.layout.GetTable()
+	pkgs := *s.appService.filteredPackages
+	for i := range pkgs {
+		if match(&pkgs[i]) {
+			s.appService.selection.set(&pkgs[i], true)
+			table.SetSelected(i, true)
+		}
+	}
+	s.showSelectionCount()
+}
+
+// invertSelection flips the selection of every shown package.
+func (s *InputService) invertSelection() {
+	table := s.layout.GetTable()
+	pkgs := *s.appService.filteredPackages
+	for i := range pkgs {
+		table.SetSelected(i, s.appService.selection.toggle(&pkgs[i]))
+	}
+	s.showSelectionCount()
 }

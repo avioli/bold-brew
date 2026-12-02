@@ -168,6 +168,21 @@ Inside the TUI, press `?` for every shortcut, `a` for package actions, `g` for t
 | `gL` | Show `brew livecheck` in the Log |
 | `gC` | Show `brew cat` (the formula or cask source) in the Log |
 
+### Select Menu (`v`)
+
+Selections apply to the packages shown, so filter or search first to narrow
+them. The panel title shows how many are selected.
+
+| Key | Action |
+|-----|--------|
+| `Space` | Select or unselect the row and move down |
+| `va` | Select all shown |
+| `vn` | Select none (`Esc` also clears) |
+| `vi` | Invert the selection of those shown |
+| `vo` | Select outdated shown |
+| `vl` | Select leaves shown (installed on request) |
+| `vr` | Select recent versions shown |
+
 ### Filters and Sorting
 
 | Key | Action |
