@@ -98,9 +98,10 @@ func TestFilterPickerStacks(t *testing.T) {
 	waitFor(t, s.app, screen, "Filter (Esc to close)")
 	key('o')
 	key('l')
-	text := waitFor(t, s.app, screen, "Installed (implied)")
-	if !strings.Contains(text, "Outdated Leaves") {
-		t.Errorf("panel title not updated:\n%s", text)
+	// Wait for both keys: "(implied)" already shows after the first.
+	text := waitFor(t, s.app, screen, "Outdated Leaves")
+	if !strings.Contains(text, "Installed (implied)") {
+		t.Errorf("installed not shown as implied:\n%s", text)
 	}
 	key('i') // no effect while implied
 	key('d')

@@ -33,13 +33,16 @@ var (
 
 // View holds how the main screen starts.
 type View struct {
-	Sort      string `toml:"sort"`   // see SortModes
-	Filter    string `toml:"filter"` // see StatusFilters, e.g. "outdated+leaves"
-	Kind      string `toml:"kind"`   // see KindFilters
-	Borders   bool   `toml:"borders"`
-	Details   bool   `toml:"details"`
-	Log       bool   `toml:"log"`
-	LogHeight int    `toml:"log_height"`
+	Sort   string `toml:"sort"`   // see SortModes
+	Filter string `toml:"filter"` // see StatusFilters, e.g. "outdated+leaves"
+	Kind   string `toml:"kind"`   // see KindFilters
+	// RememberFilter saves Filter and Kind whenever the filter picker
+	// changes them, so the next start shows the same filter.
+	RememberFilter bool `toml:"remember_filter"`
+	Borders        bool `toml:"borders"`
+	Details        bool `toml:"details"`
+	Log            bool `toml:"log"`
+	LogHeight      int  `toml:"log_height"`
 }
 
 // Startup holds the background work done at start.
@@ -250,6 +253,8 @@ const header = `# Bold Brew settings. Edit here or press o in bbrew.
 #                filter: none, or installed|outdated|leaves|new|deprecated joined with +,
 #                  e.g. "outdated+leaves"; every one must match (new: see [new])
 #                kind: all|formulae|casks
+#                remember_filter: save filter and kind whenever the filter picker changes them
+#                borders: b toggles them and saves the choice
 # [release_age]  mode: selected (outdated + the selected package) | outdated | off
 #                casks: look up cask dates from the download's Last-Modified header
 #                recent_hours: flag versions younger than this and warn before upgrading

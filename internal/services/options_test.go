@@ -2,7 +2,6 @@ package services
 
 import (
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -62,6 +61,8 @@ func waitFor(t *testing.T, app *tview.Application, screen tcell.SimulationScreen
 // newSimUI runs a minimal bbrew UI on a 120x40 simulation screen.
 func newSimUI(t *testing.T) (*AppService, *InputService, tcell.SimulationScreen) {
 	t.Helper()
+	// Some keys save settings; keep them away from the real file.
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	screen := tcell.NewSimulationScreen("UTF-8")
 	if err := screen.Init(); err != nil {
 		t.Fatal(err)
@@ -98,8 +99,6 @@ func newSimUI(t *testing.T) (*AppService, *InputService, tcell.SimulationScreen)
 }
 
 func TestOptionsPanel(t *testing.T) {
-	cfgHome := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", cfgHome)
 	config.Set(config.Default())
 	defer config.Set(config.Default())
 
@@ -123,7 +122,10 @@ func TestOptionsPanel(t *testing.T) {
 	waitFor(t, s.app, screen, "Formulae only.")
 	key(tcell.KeyRune, 'h')
 
-	// Borders: Ctrl+N, Q is not quit, Space switches it off.
+	// Borders, past Remember filter: Ctrl+N, Q is not quit, Space switches
+	// it off.
+	key(tcell.KeyCtrlN, 0)
+	waitFor(t, s.app, screen, "▸ Remember filter")
 	key(tcell.KeyCtrlN, 0)
 	waitFor(t, s.app, screen, "▸ Borders")
 	key(tcell.KeyRune, 'Q')
@@ -138,7 +140,7 @@ func TestOptionsPanel(t *testing.T) {
 	if err != nil || saved.View.Borders || saved.View.Filter != "none" {
 		t.Errorf("saved file: %+v, %v", saved.View, err)
 	}
-	if _, err := os.Stat(filepath.Join(cfgHome, "bbrew", "config.toml")); err != nil {
+	if _, err := os.Stat(config.Path()); err != nil {
 		t.Error(err)
 	}
 
@@ -213,5 +215,52 @@ func TestConfirmRecentRelease(t *testing.T) {
 	case got := <-ran:
 		t.Errorf("%s ran without confirmation", got)
 	default:
+	}
+}
+
+func TestBordersAndFilterRemembered(t *testing.T) {
+	config.Set(config.Default())
+	defer config.Set(config.Default())
+	s, _, screen := newSimUI(t)
+	key := func(k tcell.Key, r rune) { screen.InjectKey(k, r, tcell.ModNone) }
+	saved := func() config.Config {
+		t.Helper()
+		c, err := config.Load(config.Path())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+
+	// b saves the borders choice.
+	key(tcell.KeyRune, 'b')
+	for i := 0; ; i++ {
+		if _, err := os.Stat(config.Path()); err == nil {
+			break
+		}
+		if i == 300 {
+			t.Fatal("settings file not written")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if saved().View.Borders || config.Get().View.Borders {
+		t.Error("borders not saved as off")
+	}
+
+	// The filter is saved only with remember_filter on.
+	key(tcell.KeyRune, 'f')
+	waitFor(t, s.app, screen, "Filter (Esc to close)")
+	key(tcell.KeyRune, 'o')
+	waitFor(t, s.app, screen, "Search (Outdated)")
+	if got := saved().View.Filter; got != "none" {
+		t.Errorf("filter saved as %q with remember_filter off", got)
+	}
+	c := config.Get()
+	c.View.RememberFilter = true
+	config.Set(c)
+	key(tcell.KeyRune, 'c')
+	waitFor(t, s.app, screen, "Search (Outdated+Casks)")
+	if got := saved().View; got.Filter != "outdated" || got.Kind != "casks" {
+		t.Errorf("saved filter %q kind %q, want outdated casks", got.Filter, got.Kind)
 	}
 }

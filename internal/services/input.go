@@ -123,7 +123,7 @@ var NewInputService = func(appService *AppService, brewService BrewServiceInterf
 	}
 	s.ActionToggleBorders = &InputAction{
 		Key: tcell.KeyRune, Rune: 'b', KeySlug: "b", Name: "Toggle borders", Section: sectionView,
-		Action: s.layout.ToggleBorders,
+		Action: s.handleToggleBordersEvent,
 	}
 	s.ActionToggleDetails = &InputAction{
 		Key: tcell.KeyRune, Rune: 'D', KeySlug: "D", Name: "Toggle details panel", Section: sectionView,
@@ -621,6 +621,7 @@ func (s *InputService) handleFilterPickerEvent() {
 		options[rows[r]].toggle()
 		refresh()
 		s.applyFilter()
+		s.rememberFilter()
 	}
 	list = s.newMenuList(" Filter (Esc to close) ", keys, toggle)
 	for r := range rows {
@@ -1075,4 +1076,31 @@ func (s *InputService) handleRemoveAllPackagesEvent() {
 			}
 		},
 	})
+}
+
+// handleToggleBordersEvent toggles the borders (b) and saves the choice.
+func (s *InputService) handleToggleBordersEvent() {
+	s.layout.ToggleBorders()
+	s.saveSetting(func(c *config.Config) { c.View.Borders = !c.View.Borders })
+}
+
+// rememberFilter saves the filter picker's choice when view.remember_filter
+// is on. Dependency filters (gd, gu) and the search are never saved.
+func (s *InputService) rememberFilter() {
+	if !config.Get().View.RememberFilter {
+		return
+	}
+	status, kind := s.appService.activeFilter.configValues()
+	s.saveSetting(func(c *config.Config) { c.View.Filter, c.View.Kind = status, kind })
+}
+
+// saveSetting changes the settings in effect and writes them to the settings
+// file, reporting only a failure.
+func (s *InputService) saveSetting(change func(c *config.Config)) {
+	c := config.Get()
+	change(&c)
+	config.Set(c)
+	if err := config.Save(config.Path(), config.Get()); err != nil {
+		s.layout.GetNotifier().ShowError(fmt.Sprintf("Could not save settings: %v", err))
+	}
 }

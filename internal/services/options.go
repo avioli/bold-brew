@@ -107,8 +107,13 @@ func optionFields() []optionField {
 		}),
 		func(c config.Config) string { return c.View.Kind },
 		func(c *config.Config, v string) { c.View.Kind = v })
+	toggle(secView, "Remember filter",
+		describe("Save the filter and kind whenever the filter picker changes them, so the next start "+
+			"shows the same filter. Dependency filters (gd, gu) and the search are not saved."),
+		func(c config.Config) bool { return c.View.RememberFilter },
+		func(c *config.Config, v bool) { c.View.RememberFilter = v })
 	toggle(secView, "Borders",
-		describe("Draw borders around the panels (b toggles). Hidden on narrow terminals anyway."),
+		describe("Draw borders around the panels (b toggles them and saves the choice). Hidden on narrow terminals anyway."),
 		func(c config.Config) bool { return c.View.Borders },
 		func(c *config.Config, v bool) { c.View.Borders = v })
 	toggle(secView, "Details panel",

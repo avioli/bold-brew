@@ -177,3 +177,20 @@ func parseStatus(setting string) StatusFilter {
 	}
 	return st
 }
+
+// configValues returns the view.filter and view.kind settings for the filter,
+// the reverse of filterFromConfig.
+func (f PackageFilter) configValues() (status, kind string) {
+	var words []string
+	for _, s := range statusOrder {
+		if f.Status&s.bit != 0 {
+			words = append(words, s.name)
+		}
+	}
+	status = "none"
+	if len(words) > 0 {
+		status = strings.Join(words, "+")
+	}
+	kind = map[KindFilter]string{KindAll: "all", KindFormulae: "formulae", KindCasks: "casks"}[f.Kind]
+	return status, kind
+}

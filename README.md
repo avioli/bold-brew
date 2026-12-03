@@ -245,7 +245,8 @@ the defaults below, and invalid values are replaced when the file is loaded.
 sort = "name"                # name | downloads | rank | size
 filter = "none"              # none | installed | outdated | leaves | new
 kind = "all"                 # all | formulae | casks
-borders = true
+remember_filter = false      # save filter and kind when the f picker changes them
+borders = true               # b toggles them and saves the choice
 details = true
 log = true
 log_height = 5
