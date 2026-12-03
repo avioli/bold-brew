@@ -60,12 +60,15 @@ make release-snapshot         # Test release build
 bold-brew/
 ├── cmd/bbrew/               # Application entry point and CLI flags
 ├── internal/
+│   ├── config/              # Settings file (config.toml): load, normalize, save
 │   ├── models/              # Data models
 │   │   ├── package.go       # Unified Package type (formulae, casks, MAS)
 │   │   ├── formula.go       # Homebrew formula JSON structure
 │   │   ├── cask.go          # Homebrew cask JSON structure
 │   │   ├── relations.go     # Dependency helpers, lenient cask depends_on decoding
 │   │   ├── sort.go          # Sort mode enum
+│   │   ├── diskusage.go     # Measured disk usage per package
+│   │   ├── release.go       # Release date of a package version
 │   │   └── vulnerability.go # CVE vulnerability model
 │   ├── services/            # Business logic
 │   │   ├── app.go           # Application orchestrator and state
@@ -75,6 +78,16 @@ bold-brew/
 │   │   ├── goto.go          # g (go) menu and popup menu helper
 │   │   ├── actions.go       # a (actions) menu: brew pin, link, services, ...
 │   │   ├── filter.go        # Status + kind package filter
+│   │   ├── selection.go     # Rows marked with Space, the v menu
+│   │   ├── batch.go         # a menu actions run on the selection
+│   │   ├── options.go       # o (options) panel fields and saving
+│   │   ├── newpackages.go   # Tracks first-seen dates for the New filter
+│   │   ├── releaseage.go    # Release date lookups (GHCR, Last-Modified)
+│   │   ├── releaseage_ui.go # Release age flags and warnings in the UI
+│   │   ├── diskusage.go     # Disk usage measurement
+│   │   ├── diskscan.go      # Background disk scan feeding the table and details
+│   │   ├── brewdirs.go      # Homebrew directories read directly
+│   │   ├── brewversion.go   # Homebrew version checks (e.g. brew source on 7+)
 │   │   ├── deps.go          # Dependency index for gd/gu and "Required By"
 │   │   ├── search.go        # Search, filter, and sort logic
 │   │   ├── brewfile.go      # Brewfile parsing and loading
