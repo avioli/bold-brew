@@ -145,8 +145,16 @@ func (s *InputService) runOnSelection(a selectionAction) {
 		skipped = append(skipped, p)
 	}
 
+	var why strings.Builder
+	for _, r := range reasons {
+		fmt.Fprintf(&why, "\n%s: %s", r, nameList(byReason[r]))
+	}
 	if len(do) == 0 {
-		s.layout.GetNotifier().ShowWarning(fmt.Sprintf("None of the selected can be %s (%s)", a.past, strings.Join(reasons, ", ")))
+		subject := "The selected package cannot"
+		if len(skipped) > 1 {
+			subject = "The selected packages cannot"
+		}
+		s.showNotice(fmt.Sprintf("%s be %s:\n%s", subject, a.past, why.String()))
 		return
 	}
 
@@ -155,13 +163,13 @@ func (s *InputService) runOnSelection(a selectionAction) {
 		proceed()
 		return
 	}
-	var sb strings.Builder
-	fmt.Fprintf(&sb, "%s of the selected can't be %s:\n", plural(len(skipped), "package", "packages"), a.past)
-	for _, r := range reasons {
-		fmt.Fprintf(&sb, "\n%s: %s", r, nameList(byReason[r]))
+	them := "them"
+	if len(skipped) == 1 {
+		them = "it"
 	}
-	fmt.Fprintf(&sb, "\n\nUnselect them and %s the other %d?", a.verb, len(do))
-	s.showModal(sb.String(), func() {
+	text := fmt.Sprintf("%s of the selected can't be %s:\n%s\n\nUnselect %s and %s the other %d?",
+		plural(len(skipped), "package", "packages"), a.past, why.String(), them, a.verb, len(do))
+	s.showModal(text, func() {
 		table := s.layout.GetTable()
 		unselect := map[string]bool{}
 		for i := range skipped {

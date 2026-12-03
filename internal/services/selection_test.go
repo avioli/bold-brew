@@ -257,12 +257,40 @@ func TestSelectionPinOffersToUnselectCasks(t *testing.T) {
 	screen.InjectKey(tcell.KeyRune, 'a', tcell.ModNone)
 	waitFor(t, s.app, screen, "Actions: 2 selected")
 	screen.InjectKey(tcell.KeyRune, 'p', tcell.ModNone)
-	waitFor(t, s.app, screen, "Unselect them and pin the other 1?")
+	waitFor(t, s.app, screen, "Unselect it and pin the other 1?")
 	screen.InjectKey(tcell.KeyEnter, 0, tcell.ModNone) // unselect gamma
 	waitFor(t, s.app, screen, "Pin 1 package?")
 	screen.InjectKey(tcell.KeyEnter, 0, tcell.ModNone)
 	waitCalls(t, calls, "pin_alpha")
 	waitCleared(t, s)
+}
+
+func TestSelectionNoneApplicableOnlyCancels(t *testing.T) {
+	config.Set(config.Default())
+	calls := fakeBrew(t)
+	s, _, screen := newSimUI(t)
+	pkgs := []models.Package{
+		{Name: "gamma", Type: models.PackageTypeCask, LocallyInstalled: true},
+		{Name: "delta", Type: models.PackageTypeCask, LocallyInstalled: true},
+	}
+	selectAll(t, s, screen, pkgs)
+	screen.InjectKey(tcell.KeyRune, 'a', tcell.ModNone)
+	waitFor(t, s.app, screen, "Actions: 2 selected")
+	screen.InjectKey(tcell.KeyRune, 'p', tcell.ModNone)
+	text := waitFor(t, s.app, screen, "The selected packages cannot be pinned")
+	if strings.Contains(text, "Confirm") {
+		t.Errorf("notice offers Confirm:\n%s", text)
+	}
+	screen.InjectKey(tcell.KeyEnter, 0, tcell.ModNone) // Cancel
+	waitFor(t, s.app, screen, "(2 selected)")
+	for _, c := range calls() {
+		if strings.HasPrefix(c, "pin") {
+			t.Errorf("brew called: %q", c)
+		}
+	}
+	if s.selection.len() != 2 {
+		t.Errorf("selection changed: %d", s.selection.len())
+	}
 }
 
 // waitCleared waits for a successful action to clear the selection.

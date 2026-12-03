@@ -724,6 +724,12 @@ func (s *InputService) showModal(text string, confirmFunc func(), cancelFunc fun
 	s.appService.app.SetRoot(modal, true)
 }
 
+// showNotice shows text with only a Cancel button.
+func (s *InputService) showNotice(text string) {
+	modal := s.layout.GetModal().BuildNotice(text, s.closeModal)
+	s.appService.app.SetRoot(modal, true)
+}
+
 // confirmAction asks before running fn, unless actions.confirm is off.
 func (s *InputService) confirmAction(text string, fn func()) {
 	if !config.Get().Actions.Confirm {

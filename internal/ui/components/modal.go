@@ -54,3 +54,14 @@ func (m *Modal) Build(text string, confirmFunc func(), cancelFunc func()) *tview
 
 	return m.view
 }
+
+// BuildNotice is a modal with only a Cancel button, for when there is
+// nothing to confirm. Cancel and Esc both call closeFunc.
+func (m *Modal) BuildNotice(text string, closeFunc func()) *tview.Modal {
+	m.view.ClearButtons()
+	m.view.
+		SetText(text).
+		AddButtons([]string{"  Cancel  "}).
+		SetDoneFunc(func(int, string) { closeFunc() })
+	return m.view
+}
