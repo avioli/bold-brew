@@ -96,8 +96,8 @@ func optionFields() []optionField {
 		func(c config.Config) string { return c.View.Sort },
 		func(c *config.Config, v string) { c.View.Sort = v })
 	text(secView, "Start filter",
-		describe("Filter at start (f opens the filter picker): none, or any of installed, outdated, "+
-			"leaves, new, deprecated joined with +, e.g. outdated+leaves. Every one must match."),
+		describe("Filter at start: none, or installed, outdated, leaves, new, deprecated, other-os "+
+			"joined with +, e.g. outdated+leaves."),
 		func(c config.Config) string { return c.View.Filter },
 		func(c *config.Config, v string) { c.View.Filter = v })
 	choice(secView, "Start kind", config.KindFilters,
@@ -108,10 +108,15 @@ func optionFields() []optionField {
 		func(c config.Config) string { return c.View.Kind },
 		func(c *config.Config, v string) { c.View.Kind = v })
 	toggle(secView, "Remember filter",
-		describe("Save the filter and kind whenever the filter picker changes them, so the next start "+
-			"shows the same filter. Dependency filters (gd, gu) and the search are not saved."),
+		describe("Save the filter and kind whenever f changes them, for the next start. "+
+			"The search and gd/gu filters are never saved."),
 		func(c config.Config) bool { return c.View.RememberFilter },
 		func(c *config.Config, v bool) { c.View.RememberFilter = v })
+	toggle(secView, "Hide other OS packages",
+		describe("Hide packages that only install on another OS, like macOS-only casks on Linux. "+
+			"Installed ones and Brewfiles always show."),
+		func(c config.Config) bool { return c.View.HideOtherOS },
+		func(c *config.Config, v bool) { c.View.HideOtherOS = v })
 	toggle(secView, "Borders",
 		describe("Draw borders around the panels (b toggles them and saves the choice). Hidden on narrow terminals anyway."),
 		func(c config.Config) bool { return c.View.Borders },
@@ -257,6 +262,7 @@ func (s *InputService) handleOptionsEvent() {
 		s.closeOverlay()
 		s.layout.ApplyPrefs(c.View.Borders, c.View.Details, c.View.Log, c.View.LogHeight)
 		s.appService.releaseAgeChanged()
+		s.applyFilter() // hide_other_os may have changed
 		s.layout.GetNotifier().ShowSuccess("Settings saved to " + path)
 	}
 	defaults := func() {
@@ -280,7 +286,7 @@ func (s *InputService) handleOptionsEvent() {
 	s.overlayCapture = func(event *tcell.EventKey) *tcell.EventKey { return event }
 
 	rows := len(fields) + 2*6 // items, section headers and blanks
-	centered := components.NewCentered(view, 84, rows+2+4, 1)
+	centered := components.NewCentered(view, components.OptionsMaxWidth, rows+2+4, 1)
 
 	pages := tview.NewPages().
 		AddPage("main", s.layout.Root(), true, true).

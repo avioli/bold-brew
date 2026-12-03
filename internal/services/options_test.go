@@ -12,6 +12,7 @@ import (
 	"bbrew/internal/config"
 	"bbrew/internal/models"
 	"bbrew/internal/ui"
+	"bbrew/internal/ui/components"
 	"bbrew/internal/ui/theme"
 )
 
@@ -116,7 +117,7 @@ func TestOptionsPanel(t *testing.T) {
 	// j moves and the description follows; l changes the value and its
 	// description.
 	key(tcell.KeyRune, 'j')
-	waitFor(t, s.app, screen, "e.g. outdated+leaves")
+	waitFor(t, s.app, screen, "Filter at start")
 	key(tcell.KeyRune, 'j')
 	key(tcell.KeyRune, 'l')
 	waitFor(t, s.app, screen, "Formulae only.")
@@ -126,6 +127,8 @@ func TestOptionsPanel(t *testing.T) {
 	// it off.
 	key(tcell.KeyCtrlN, 0)
 	waitFor(t, s.app, screen, "▸ Remember filter")
+	key(tcell.KeyCtrlN, 0)
+	waitFor(t, s.app, screen, "▸ Hide other OS packages")
 	key(tcell.KeyCtrlN, 0)
 	waitFor(t, s.app, screen, "▸ Borders")
 	key(tcell.KeyRune, 'Q')
@@ -262,5 +265,25 @@ func TestBordersAndFilterRemembered(t *testing.T) {
 	waitFor(t, s.app, screen, "Search (Outdated+Casks)")
 	if got := saved().View; got.Filter != "outdated" || got.Kind != "casks" {
 		t.Errorf("saved filter %q kind %q, want outdated casks", got.Filter, got.Kind)
+	}
+}
+
+// Every description, for every value it can show, fits in full when the
+// options panel is at its widest; narrower screens may still cut it.
+func TestOptionDescriptionsFit(t *testing.T) {
+	def := config.Default()
+	for _, f := range optionFields() {
+		if f.item.Describe == nil {
+			continue
+		}
+		values := f.item.Choices
+		if len(values) == 0 {
+			values = []string{f.get(def)}
+		}
+		for _, v := range values {
+			if d := f.item.Describe(v); !components.OptionDescriptionFits(d) {
+				t.Errorf("%s = %q: description too long (%d chars): %s", f.item.Label, v, len(d), d)
+			}
+		}
 	}
 }

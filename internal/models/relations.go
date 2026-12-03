@@ -24,10 +24,13 @@ func (l *StringList) UnmarshalJSON(b []byte) error {
 }
 
 // CaskRelations is the formula and cask part of a cask's depends_on or
-// conflicts_with. Other keys (macos, arch, ...) are ignored.
+// conflicts_with, and whether it names macos or linux. Other keys (arch,
+// ...) are ignored.
 type CaskRelations struct {
 	Formula StringList `json:"formula,omitempty"`
 	Cask    StringList `json:"cask,omitempty"`
+	MacOS   bool       `json:"-"` // depends_on macos: macOS only
+	Linux   bool       `json:"-"` // depends_on linux: Linux only
 }
 
 func (r *CaskRelations) UnmarshalJSON(b []byte) error {
@@ -41,6 +44,8 @@ func (r *CaskRelations) UnmarshalJSON(b []byte) error {
 	if raw, ok := m["cask"]; ok {
 		_ = r.Cask.UnmarshalJSON(raw)
 	}
+	_, r.MacOS = m["macos"]
+	_, r.Linux = m["linux"]
 	return nil
 }
 

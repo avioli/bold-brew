@@ -1,11 +1,13 @@
 package services
 
 import (
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/gdamore/tcell/v2"
 
+	"bbrew/internal/config"
 	"bbrew/internal/models"
 )
 
@@ -108,5 +110,59 @@ func TestFilterPickerStacks(t *testing.T) {
 	waitFor(t, s.app, screen, "Outdated Deprecated Leaves")
 	if want := StatusOutdated | StatusLeaves | StatusDeprecated; s.activeFilter.Status != want {
 		t.Errorf("status = %v, want %v", s.activeFilter.Status, want)
+	}
+}
+
+// otherOSPackage returns a package that only installs on another OS than
+// the one running the tests.
+func otherOSPackage(t *testing.T, name string) models.Package {
+	t.Helper()
+	if runtime.GOOS == "darwin" {
+		return models.Package{Name: name, Type: models.PackageTypeFormula,
+			Formula: &models.Formula{Requirements: []interface{}{map[string]any{"name": "linux"}}}}
+	}
+	return models.Package{Name: name, Type: models.PackageTypeCask,
+		Cask: &models.Cask{DependsOn: models.CaskRelations{MacOS: true}}}
+}
+
+func TestHideOtherOSAndFilter(t *testing.T) {
+	defer config.Set(config.Default())
+	other := otherOSPackage(t, "elsewhere")
+	installed := otherOSPackage(t, "kept")
+	installed.LocallyInstalled = true
+	plain := models.Package{Name: "plain", Type: models.PackageTypeFormula, Formula: &models.Formula{}}
+	list := []models.Package{other, installed, plain}
+	names := func(pkgs []models.Package) string {
+		var n []string
+		for _, p := range pkgs {
+			n = append(n, p.Name)
+		}
+		return strings.Join(n, ",")
+	}
+
+	s := &AppService{}
+	config.Set(config.Default()) // hide_other_os on
+	if got := names(*s.availablePackages(&list)); got != "kept,plain" {
+		t.Errorf("hidden: got %s, want kept,plain", got)
+	}
+	c := config.Default()
+	c.View.HideOtherOS = false
+	config.Set(c)
+	if got := names(*s.availablePackages(&list)); got != "elsewhere,kept,plain" {
+		t.Errorf("shown: got %s", got)
+	}
+
+	f := PackageFilter{Status: StatusOtherOS}
+	var matched []models.Package
+	for _, p := range list {
+		if f.Matches(p) {
+			matched = append(matched, p)
+		}
+	}
+	if got := names(matched); got != "elsewhere,kept" {
+		t.Errorf("Other OS filter: got %s, want elsewhere,kept", got)
+	}
+	if got := parseStatus("other-os+installed"); got != StatusOtherOS|StatusInstalled {
+		t.Errorf("parseStatus: %v", got)
 	}
 }

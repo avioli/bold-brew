@@ -547,7 +547,7 @@ func (s *InputService) updateFilterUI() {
 }
 
 // handleFilterPickerEvent shows a picker to stack status filters
-// (installed, outdated, leaves, new, deprecated) and pick a kind filter
+// (installed, outdated, leaves, new, deprecated, other OS) and pick a kind filter
 // (formulae, casks).
 func (s *InputService) handleFilterPickerEvent() {
 	// The picker takes over from a dependency filter.
@@ -574,6 +574,7 @@ func (s *InputService) handleFilterPickerEvent() {
 	status("Leaves", 'l', StatusLeaves, never)
 	status("New (recently added)", 'w', StatusNew, never)
 	status("Deprecated / disabled", 'd', StatusDeprecated, never)
+	status("Other OS only", 'p', StatusOtherOS, never)
 	options = append(options,
 		option{"Formulae", 'f', func() bool { return filter.Kind == KindFormulae }, never, func() { filter.ToggleKind(KindFormulae) }},
 		option{"Casks", 'c', func() bool { return filter.Kind == KindCasks }, never, func() { filter.ToggleKind(KindCasks) }},
@@ -582,7 +583,7 @@ func (s *InputService) handleFilterPickerEvent() {
 	// List rows: the options, with separators after None and before
 	// Formulae (status filters in between, kind filters after).
 	const separator = -1
-	rows := []int{0, separator, 1, 2, 3, 4, 5, separator, 6, 7} // option index per row
+	rows := []int{0, separator, 1, 2, 3, 4, 5, 6, separator, 7, 8} // option index per row
 	keys := make([]rune, len(rows))
 	for r, o := range rows {
 		if o != separator {

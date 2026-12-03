@@ -25,7 +25,7 @@ var (
 	SortModes = []string{"name", "downloads", "rank", "size"}
 	// StatusFilters are the words of view.filter: "none", or one or more of
 	// the rest joined with "+", e.g. "outdated+leaves".
-	StatusFilters   = []string{"none", "installed", "outdated", "leaves", "new", "deprecated"}
+	StatusFilters   = []string{"none", "installed", "outdated", "leaves", "new", "deprecated", "other-os"}
 	KindFilters     = []string{"all", "formulae", "casks"}
 	ReleaseAgeModes = []string{"selected", "outdated", "off"}
 	Severities      = []string{"any", "low", "medium", "high", "critical"}
@@ -39,10 +39,14 @@ type View struct {
 	// RememberFilter saves Filter and Kind whenever the filter picker
 	// changes them, so the next start shows the same filter.
 	RememberFilter bool `toml:"remember_filter"`
-	Borders        bool `toml:"borders"`
-	Details        bool `toml:"details"`
-	Log            bool `toml:"log"`
-	LogHeight      int  `toml:"log_height"`
+	// HideOtherOS hides packages that only install on another operating
+	// system (macOS-only casks on Linux, Linux-only formulae on macOS),
+	// unless they are installed. Brewfile mode shows everything.
+	HideOtherOS bool `toml:"hide_other_os"`
+	Borders     bool `toml:"borders"`
+	Details     bool `toml:"details"`
+	Log         bool `toml:"log"`
+	LogHeight   int  `toml:"log_height"`
 }
 
 // Startup holds the background work done at start.
@@ -111,7 +115,7 @@ func Default() Config {
 	return Config{
 		View: View{
 			Sort: SortModes[0], Filter: StatusFilters[0], Kind: KindFilters[0],
-			Borders: true, Details: true, Log: true, LogHeight: 5,
+			HideOtherOS: true, Borders: true, Details: true, Log: true, LogHeight: 5,
 		},
 		Startup: Startup{BrewUpdate: true, CheckBbrewUpdate: true, DiskScan: true},
 		ReleaseAge: ReleaseAge{
@@ -250,10 +254,11 @@ const header = `# Bold Brew settings. Edit here or press o in bbrew.
 # Missing keys use their defaults; invalid values are replaced on load.
 #
 # [view]         sort: name|downloads|rank|size
-#                filter: none, or installed|outdated|leaves|new|deprecated joined with +,
+#                filter: none, or installed|outdated|leaves|new|deprecated|other-os joined with +,
 #                  e.g. "outdated+leaves"; every one must match (new: see [new])
 #                kind: all|formulae|casks
 #                remember_filter: save filter and kind whenever the filter picker changes them
+#                hide_other_os: hide packages only for another OS (macOS-only casks on Linux)
 #                borders: b toggles them and saves the choice
 # [release_age]  mode: selected (outdated + the selected package) | outdated | off
 #                casks: look up cask dates from the download's Last-Modified header

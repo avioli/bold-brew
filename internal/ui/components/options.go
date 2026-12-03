@@ -315,6 +315,16 @@ func (v *OptionsView) drawButtons(screen tcell.Screen, x, y, width int) {
 	}
 }
 
+// OptionsMaxWidth is the widest the options panel gets, borders included.
+const OptionsMaxWidth = 84
+
+// OptionDescriptionFits reports whether a description shows in full, without
+// "...", when the options panel is at its widest: inside the border and
+// padding, on at most optionDescLines lines.
+func OptionDescriptionFits(text string) bool {
+	return len(wrapLines(text, OptionsMaxWidth-4, 100)) <= optionDescLines
+}
+
 // wrapLines word-wraps text to width, keeping at most n lines (the last one
 // ends with "..." when text was cut).
 func wrapLines(text string, width, n int) []string {

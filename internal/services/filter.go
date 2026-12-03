@@ -1,6 +1,7 @@
 package services
 
 import (
+	"runtime"
 	"strings"
 
 	"bbrew/internal/models"
@@ -16,6 +17,7 @@ const (
 	StatusLeaves                  // installed on request, not as a dependency
 	StatusNew                     // first seen by bbrew recently (see newpackages.go)
 	StatusDeprecated              // deprecated or disabled by Homebrew
+	StatusOtherOS                 // only installs on another operating system
 
 	StatusAll StatusFilter = 0 // no status filter
 )
@@ -31,6 +33,7 @@ var statusOrder = []struct {
 	{StatusLeaves, "leaves", "Leaves"},
 	{StatusNew, "new", "New"},
 	{StatusDeprecated, "deprecated", "Deprecated"},
+	{StatusOtherOS, "other-os", "Other OS"},
 }
 
 // impliesInstalled are the filters that only ever match installed packages.
@@ -90,6 +93,9 @@ func (f PackageFilter) Matches(pkg models.Package) bool {
 		return false
 	}
 	if f.Has(StatusDeprecated) && !pkg.Deprecated && !pkg.Disabled {
+		return false
+	}
+	if f.Has(StatusOtherOS) && pkg.AvailableOn(runtime.GOOS) {
 		return false
 	}
 

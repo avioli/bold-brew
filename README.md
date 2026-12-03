@@ -58,7 +58,7 @@ Bold Brew is the **official Terminal UI** for managing Homebrew in [**Project Bl
 Manage **Homebrew formulae**, **casks**, **Flatpak**, and **Mac App Store** apps from one interface. Select packages with `Space` or the select menu (`v`) to act on many at once. The actions menu (`a`) installs, updates, removes, reinstalls, fetches, pins, links, and starts or stops services, with confirmation dialogs and output streamed to the Log panel.
 
 ### Discovery and Filtering
-Fast search across 15,000+ packages. The filter picker (`f`) stacks installed, outdated, leaves, new (packages added to Homebrew in the last 7 days or since you last opened bbrew, whichever is longer; tagged `[NEW]`) and deprecated/disabled, so outdated + leaves shows just the outdated packages you installed yourself; add formulae or casks on top, and the panel title follows along ("Outdated Cask Leaves"). Jump to a package's dependencies (`gd`) or to what depends on it (`gu`). Sort by name, download popularity, rank, or disk size. See type indicators `[F]` `[C]` `[M]` at a glance.
+Fast search across 15,000+ packages. The filter picker (`f`) stacks installed, outdated, leaves, new (packages added to Homebrew in the last 7 days or since you last opened bbrew, whichever is longer; tagged `[NEW]`) deprecated/disabled, and other OS (packages that only install on another operating system; they are hidden unless installed while `hide_other_os` is on), so outdated + leaves shows just the outdated packages you installed yourself; add formulae or casks on top, and the panel title follows along ("Outdated Cask Leaves"). Jump to a package's dependencies (`gd`) or to what depends on it (`gu`). Sort by name, download popularity, rank, or disk size. See type indicators `[F]` `[C]` `[M]` at a glance.
 
 ### Details at a Glance
 The Details panel shows much of what `brew info` does, without running it: caveats, license, tap, pinned and keg-only status, install date, runtime, build and optional dependencies, installed packages that require it, conflicts, and aliases. The go menu (`g`) opens a package's homepage, source, or GitHub definition, or shows `brew info`, `log`, `livecheck`, or `cat` in the Log.
@@ -188,7 +188,7 @@ them. The panel title shows how many are selected.
 
 | Key | Action |
 |-----|--------|
-| `f` | Filter picker: combine Installed/Outdated/Leaves/New/Deprecated with Formulae/Casks |
+| `f` | Filter picker: combine Installed/Outdated/Leaves/New/Deprecated/Other OS with Formulae/Casks |
 | `s` | Cycle sort (Name, Downloads, Rank, Size; plus Brewfile order in Brewfile mode) |
 
 ### Actions Menu (`a`)
@@ -246,9 +246,10 @@ and `kind`, so bbrew starts with it next time.
 ```toml
 [view]                       # how the main screen starts
 sort = "name"                # name | downloads | rank | size
-filter = "none"              # none, or installed|outdated|leaves|new|deprecated joined with +
+filter = "none"              # none, or installed|outdated|leaves|new|deprecated|other-os joined with +
 kind = "all"                 # all | formulae | casks
 remember_filter = false      # save filter and kind when the f picker changes them
+hide_other_os = true         # hide packages only for another OS (macOS-only casks on Linux)
 borders = true               # b toggles them and saves the choice
 details = true
 log = true

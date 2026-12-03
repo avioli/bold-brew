@@ -47,6 +47,7 @@ type AppService struct {
 	packages         *[]models.Package
 	filteredPackages *[]models.Package
 	activeFilter     PackageFilter
+	availableTotal   int             // packages search starts from, for the counter
 	relation         *relationFilter // dependency/dependent filter, overrides activeFilter
 	deps             *depIndex       // built lazily from packages
 	depsMu           sync.Mutex      // protects deps (not mu: callers may hold mu)

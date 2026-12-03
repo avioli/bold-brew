@@ -12,7 +12,8 @@ func TestCaskRelationsLenientDecoding(t *testing.T) {
 		want CaskRelations
 	}{
 		{`{"depends_on":{"macos":{">=":["12"]},"formula":["ffmpeg"],"cask":["xquartz"]}}`,
-			CaskRelations{Formula: StringList{"ffmpeg"}, Cask: StringList{"xquartz"}}},
+			CaskRelations{Formula: StringList{"ffmpeg"}, Cask: StringList{"xquartz"}, MacOS: true}},
+		{`{"depends_on":{"linux":true}}`, CaskRelations{Linux: true}},
 		{`{"depends_on":{"formula":"ffmpeg"}}`, CaskRelations{Formula: StringList{"ffmpeg"}}},
 		{`{"depends_on":{}}`, CaskRelations{}},
 		{`{"depends_on":null}`, CaskRelations{}},

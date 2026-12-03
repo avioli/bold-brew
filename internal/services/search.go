@@ -1,8 +1,10 @@
 package services
 
 import (
+	"bbrew/internal/config"
 	"bbrew/internal/models"
 	"fmt"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -21,7 +23,10 @@ func (s *AppService) search(searchText string, scrollToTop bool) {
 	sourceList := s.packages
 	if s.IsBrewfileMode() {
 		sourceList = s.brewfilePackages
+	} else {
+		sourceList = s.availablePackages(sourceList)
 	}
+	s.availableTotal = len(*sourceList)
 
 	// Apply active filter on the source list
 	sourceList = s.applyFilter(sourceList)
@@ -45,6 +50,21 @@ func (s *AppService) search(searchText string, scrollToTop bool) {
 	s.applySortOrder(filteredList)
 	*s.filteredPackages = filteredList
 	s.setResults(s.filteredPackages, scrollToTop)
+}
+
+// availablePackages leaves out the packages that only install on another
+// operating system, when view.hide_other_os is on. Installed ones stay.
+func (s *AppService) availablePackages(list *[]models.Package) *[]models.Package {
+	if !config.Get().View.HideOtherOS {
+		return list
+	}
+	kept := make([]models.Package, 0, len(*list))
+	for _, p := range *list {
+		if p.LocallyInstalled || p.AvailableOn(runtime.GOOS) {
+			kept = append(kept, p)
+		}
+	}
+	return &kept
 }
 
 // applySortOrder sorts the list in place based on the active sort mode.
@@ -231,11 +251,9 @@ func (s *AppService) setResults(data *[]models.Package, scrollToTop bool) {
 
 	// Update the filter counter
 	// In Brewfile mode, show total Brewfile packages instead of all packages
-	totalCount := len(*s.packages)
-	if s.IsBrewfileMode() {
-		totalCount = len(*s.brewfilePackages)
-	}
-	s.layout.GetSearch().UpdateCounter(totalCount, len(*s.filteredPackages))
+	// Total is what search starts from: the Brewfile's packages, or those
+	// available on this OS.
+	s.layout.GetSearch().UpdateCounter(s.availableTotal, len(*s.filteredPackages))
 }
 
 // typeLetter returns the one-letter type indicator for a package type.

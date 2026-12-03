@@ -150,7 +150,7 @@ func (d *Details) SetContent(pkg *models.Package, vulns []models.Vulnerability) 
 			"[blue]• Version:[-:-:-] %s\n"+
 			"%s"+
 			"[blue]• Status:[-:-:-] %s%s%s\n"+
-			"%s%s%s"+
+			"%s%s%s%s"+
 			"[blue]• Homepage:[-:-:-] %s\n\n"+
 			"[yellow::b]Description[-:-:-]\n%s\n%s",
 		tview.Escape(pkg.Label()), separator,
@@ -160,6 +160,7 @@ func (d *Details) SetContent(pkg *models.Package, vulns []models.Vulnerability) 
 		tview.Escape(version),
 		d.releaseBullet(pkg),
 		installedStatus, extraStatus+newStatus(pkg), healthInline,
+		bullet("Platform", platformLabel(pkg)),
 		bullet("License", tview.Escape(license)),
 		bullet("Tap", tview.Escape(tap)),
 		bullet("Auto-updates", autoUpdates),
@@ -395,4 +396,15 @@ func (d *Details) View() *tview.TextView {
 
 func (d *Details) Clear() {
 	d.view.Clear()
+}
+
+// platformLabel describes the OS the package is limited to, or "".
+func platformLabel(pkg *models.Package) string {
+	switch pkg.Platform() {
+	case models.PlatformMacOS:
+		return "macOS only"
+	case models.PlatformLinux:
+		return "Linux only"
+	}
+	return ""
 }
