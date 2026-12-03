@@ -251,6 +251,7 @@ func (l *Layout) Resize(width, height int) {
 	l.bordersShown = !l.bordersHidden && width > NoBordersWidth
 	l.grid.SetBorders(l.bordersShown)
 	l.details.SetInlineTitle(!l.bordersShown)
+	l.output.SetInlineTitle(!l.bordersShown)
 
 	pad := widePadding
 	if width <= CompactPadWidth {
@@ -301,11 +302,16 @@ func (l *Layout) GetHelpScreen() *components.HelpScreen { return l.helpScreen }
 // details separator to the horizontal borders. The focused panel's title is
 // highlighted.
 func (l *Layout) drawTitles(screen tcell.Screen) {
+	borderStyle := tcell.StyleDefault.Foreground(l.theme.BorderColor)
 	if !l.bordersShown {
+		// Join the details separator to the Log's top rule.
+		if l.detailsShown && !l.logHidden {
+			x, y, _, height := l.details.View().GetRect()
+			screen.SetContent(x, y+height, tview.Borders.BottomT, nil, borderStyle)
+		}
 		return
 	}
 
-	borderStyle := tcell.StyleDefault.Foreground(l.theme.BorderColor)
 	titleStyle := tcell.StyleDefault.Foreground(l.theme.TitleColor)
 
 	// indent is the number of border columns before the title.
