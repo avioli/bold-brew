@@ -67,7 +67,8 @@ The Details panel shows much of what `brew info` does, without running it: cavea
 Disk usage is measured in the background: the Size column shows what each installed package takes, and the Details panel breaks it down into installed files (with old formula versions that `brew cleanup` would free), download cache, and for casks the app data their zap stanza would remove. It needs no extra permissions and never causes a privacy prompt: other apps' containers are always skipped (macOS asks about them even with Full Disk Access), Documents, Safari and other protected folders are read only when the terminal has Full Disk Access, and anything unreadable is reported as partial.
 
 ### Fits Your Terminal
-Columns size themselves to the available width. When space runs short, Bold Brew trims padding and borders, shortens headings, hides the Details panel (press `Enter` for a popup, or `D` to toggle it), and lets you scroll the Version, Description, Downloads, Rank, and Size columns with `h`/`l` while Type and Name stay put. Status messages appear at the bottom, each for at least three seconds.
+Columns size themselves to the available width. When space runs short, Bold Brew drops the outer borders and trims padding, shortens headings, hides the Details panel (press `Enter` for a popup, or `D` to toggle it), and lets you scroll the Version, Description, Downloads, Rank, and Size columns with `h`/`l` while Type and Name stay put. Status messages appear at the bottom, each for at least three seconds. Press `b` to turn the borders off yourself (the choice is saved); the Log
+then keeps a line with its title across the top.
 
 ### Respects NO_COLOR
 Set `NO_COLOR=1` to turn colours off (see [no-color.org](https://no-color.org/)). Installed packages then show in bold, outdated versions underlined, and menu keys as `(g)`. The variable is passed on to `brew`, which also drops its colours.
@@ -187,7 +188,7 @@ them. The panel title shows how many are selected.
 
 | Key | Action |
 |-----|--------|
-| `f` | Filter picker: combine Installed/Outdated/Leaves/New with Formulae/Casks |
+| `f` | Filter picker: combine Installed/Outdated/Leaves/New/Deprecated with Formulae/Casks |
 | `s` | Cycle sort (Name, Downloads, Rank, Size; plus Brewfile order in Brewfile mode) |
 
 ### Actions Menu (`a`)
@@ -225,7 +226,7 @@ The selection is cleared when the action succeeds.
 
 | Key | Action |
 |-----|--------|
-| `b` | Toggle borders (also hidden automatically on narrow terminals) |
+| `b` | Toggle borders and save the choice (also hidden automatically on narrow terminals) |
 | `D` | Toggle the details panel (also hidden automatically on narrow terminals) |
 | `L` | Toggle the Log panel (it reappears when a command writes to it) |
 | `Alt+Up` / `Alt+Down` | Grow / shrink the Log |
@@ -239,11 +240,13 @@ Settings live in `$XDG_CONFIG_HOME/bbrew/config.toml`, or
 `~/.config/bbrew/config.toml` when `XDG_CONFIG_HOME` is unset (on macOS too).
 Press `o` to edit them in bbrew, or edit the file directly. Missing keys use
 the defaults below, and invalid values are replaced when the file is loaded.
+With `remember_filter` on, the filter you pick with `f` is saved as `filter`
+and `kind`, so bbrew starts with it next time.
 
 ```toml
 [view]                       # how the main screen starts
 sort = "name"                # name | downloads | rank | size
-filter = "none"              # none | installed | outdated | leaves | new
+filter = "none"              # none, or installed|outdated|leaves|new|deprecated joined with +
 kind = "all"                 # all | formulae | casks
 remember_filter = false      # save filter and kind when the f picker changes them
 borders = true               # b toggles them and saves the choice
@@ -273,6 +276,10 @@ min_severity = "any"         # any | low | medium | high | critical
 
 [cache]
 api_ttl_hours = 24           # reuse the downloaded formula and cask lists
+
+[new]                        # what the New filter shows
+window_days = 7              # packages first seen within this many days
+since_last_visit = true      # also everything since bbrew last started, if longer
 ```
 
 ---
