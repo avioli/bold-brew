@@ -263,7 +263,17 @@ func (s *AppService) loadBrewfilePackages() error {
 		}
 
 		flatpakPackages, _ := s.dataProvider.GetFlatpakPackages(result.Packages, flatpakInstalledMap, flatpakMetadata)
+		// The remote listing often has no version; use the installed one.
+		installedVersions := map[string]string{}
+		for _, in := range s.flatpakService.InstalledDetails() {
+			if in.IsApp && in.Version != "" {
+				installedVersions[in.ID] = in.Version
+			}
+		}
 		for _, pkg := range flatpakPackages {
+			if pkg.Version == "" {
+				pkg.Version = installedVersions[pkg.Name]
+			}
 			if foundPackages[pkg.Name] {
 				continue
 			}

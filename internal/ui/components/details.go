@@ -331,6 +331,10 @@ func (d *Details) getPackageInstallationDetails(pkg *models.Package) string {
 }
 
 func (d *Details) getAnalyticsInfo(pkg *models.Package) string {
+	// Homebrew's analytics do not cover Flatpak or App Store apps.
+	if pkg.Type == models.PackageTypeFlatpak || pkg.Type == models.PackageTypeMas {
+		return ""
+	}
 	separator := "[dim]────────────────────────[-:-:-]"
 	p := message.NewPrinter(language.English)
 

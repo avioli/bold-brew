@@ -3,6 +3,7 @@ package services
 import (
 	"io"
 	"os/exec"
+	"strconv"
 	"strings"
 
 	"bbrew/internal/models"
@@ -13,6 +14,9 @@ type FlatpakServiceInterface interface {
 	IsFlatpakInstalled() bool
 	EnsureFlathubRemote(output io.Writer) error
 	GetInstalledPackages() (map[string]bool, error)
+	// InstalledDetails lists installed apps and runtimes with their sizes,
+	// for both the user and the system installation.
+	InstalledDetails() []models.FlatpakInstall
 	GetRemoteMetadata() (map[string]models.Package, error)
 	InstallPackage(info models.Package, output io.Writer) error
 	RemovePackage(info models.Package, output io.Writer) error
@@ -67,6 +71,86 @@ func (s *FlatpakService) GetInstalledPackages() (map[string]bool, error) {
 	}
 
 	return installed, nil
+}
+
+// InstalledDetails lists installed apps and runtimes, user and system.
+func (s *FlatpakService) InstalledDetails() []models.FlatpakInstall {
+	return listFlatpakInstalls()
+}
+
+// listFlatpakInstalls runs `flatpak list` for apps and runtimes in both
+// installations. It returns nil when flatpak is not available.
+func listFlatpakInstalls() []models.FlatpakInstall {
+	if _, err := exec.LookPath("flatpak"); err != nil {
+		return nil
+	}
+	var all []models.FlatpakInstall
+	for _, scope := range []string{"--user", "--system"} {
+		for _, kind := range []string{"--app", "--runtime"} {
+			cmd := exec.Command("flatpak", "list", scope, kind, // #nosec G204 - fixed arguments
+				"--columns=application,branch,version,size,runtime")
+			out, err := cmd.Output()
+			if err != nil {
+				continue
+			}
+			all = append(all, parseFlatpakList(string(out), kind == "--app", scope == "--system")...)
+		}
+	}
+	return all
+}
+
+// parseFlatpakList reads `flatpak list --columns=application,branch,version,
+// size,runtime` output: tab separated, one install per line.
+func parseFlatpakList(out string, isApp, system bool) []models.FlatpakInstall {
+	var list []models.FlatpakInstall
+	for _, line := range strings.Split(out, "\n") {
+		f := strings.Split(line, "\t")
+		if len(f) < 4 || strings.TrimSpace(f[0]) == "" {
+			continue
+		}
+		in := models.FlatpakInstall{
+			ID: strings.TrimSpace(f[0]), Branch: strings.TrimSpace(f[1]),
+			Version: strings.TrimSpace(f[2]), Size: parseFlatpakSize(f[3]),
+			IsApp: isApp, System: system,
+		}
+		if len(f) > 4 {
+			in.Runtime = strings.TrimSpace(f[4])
+		}
+		list = append(list, in)
+	}
+	return list
+}
+
+// parseFlatpakSize reads a size as flatpak prints it (GLib's g_format_size:
+// decimal units, a non-breaking space), e.g. "5.2 MB" or "803 bytes".
+// Unknown text gives 0.
+func parseFlatpakSize(text string) int64 {
+	fields := strings.Fields(strings.ReplaceAll(text, "\u00a0", " "))
+	if len(fields) == 0 {
+		return 0
+	}
+	n, err := strconv.ParseFloat(fields[0], 64)
+	if err != nil {
+		return 0
+	}
+	unit := "bytes"
+	if len(fields) > 1 {
+		unit = fields[1]
+	}
+	mult := map[string]float64{
+		"byte": 1, "bytes": 1, "kB": 1e3, "MB": 1e6, "GB": 1e9, "TB": 1e12,
+	}[unit]
+	return int64(n * mult)
+}
+
+// runtimeID returns the ID and branch of a runtime ref such as
+// org.gnome.Platform/aarch64/51.
+func runtimeID(ref string) (id, branch string) {
+	parts := strings.Split(ref, "/")
+	if len(parts) == 3 {
+		return parts[0], parts[2]
+	}
+	return ref, ""
 }
 
 // GetRemoteMetadata fetches metadata (name, version, description) for all applications in Flathub.

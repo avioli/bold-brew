@@ -72,12 +72,22 @@ func TestDiskUsageScan(t *testing.T) {
 	s.homeDir = home
 	s.fullDiskAccess = func() bool { return false }
 	s.getDirs = func() brewDirs { return dirs }
+	// Flatpak: an app with data in ~/.var/app, its runtime and another one.
+	writeFile(t, filepath.Join(home, ".var/app/org.example.Calc/config/x"), big)
+	s.flatpaks = func() []models.FlatpakInstall {
+		return []models.FlatpakInstall{
+			{ID: "org.example.Calc", Branch: "stable", Version: "1.0", Size: 5_200_000,
+				Runtime: "org.example.Platform/aarch64/51", IsApp: true},
+			{ID: "org.example.Platform", Branch: "51", Size: 1_200_000_000},
+			{ID: "org.example.GL", Branch: "26", Size: 400_000_000},
+		}
+	}
 	progress := 0
 	if !s.Scan(pkgs, func() { progress++ }) {
 		t.Fatal("scan reported stale")
 	}
 
-	if progress != 2 {
+	if progress != 3 { // foo, bar and the flatpak
 		t.Errorf("progress called %d times, want once per installed package", progress)
 	}
 
@@ -104,6 +114,19 @@ func TestDiskUsageScan(t *testing.T) {
 	if len(bar.InstalledPaths) != 2 || bar.Installed < 64*1024 {
 		t.Errorf("bar installed = %d %+v", bar.Installed, bar.InstalledPaths)
 	}
+	calc := s.Get(models.PackageTypeFlatpak, "org.example.Calc")
+	if calc == nil {
+		t.Fatal("no usage for the flatpak")
+		return
+	}
+	if calc.Installed != 5_200_000 || calc.AppData < 64*1024 ||
+		calc.Runtime != "org.example.Platform/aarch64/51" || calc.RuntimeSize != 1_200_000_000 {
+		t.Errorf("flatpak usage = %+v", *calc)
+	}
+	if tot, _ := s.Totals(); tot.Flatpak != 5_200_000 || tot.FlatpakRuntimes != 1_600_000_000 || tot.FlatpakData != calc.AppData {
+		t.Errorf("flatpak totals = %+v", tot)
+	}
+
 	if bar.Cache < 64*1024 {
 		t.Errorf("bar cache = %d", bar.Cache)
 	}
@@ -138,6 +161,53 @@ func TestDiskUsageProtected(t *testing.T) {
 			if got := s.protected(p); got != want {
 				t.Errorf("fda=%v: protected(%q) = %v, want %v", fda, p, got, want)
 			}
+		}
+	}
+}
+
+func TestParseFlatpakList(t *testing.T) {
+	out := "org.gnome.Calculator\tstable\t51.1\t5.2\u00a0MB\torg.gnome.Platform/aarch64/51\n" +
+		"org.gnome.Platform\t51\t\t1.2\u00a0GB\t\n\n"
+	apps := parseFlatpakList(out, true, false)
+	if len(apps) != 2 {
+		t.Fatalf("got %d entries", len(apps))
+	}
+	a := apps[0]
+	if a.ID != "org.gnome.Calculator" || a.Branch != "stable" || a.Version != "51.1" ||
+		a.Size != 5_200_000 || a.Runtime != "org.gnome.Platform/aarch64/51" || !a.IsApp {
+		t.Errorf("app = %+v", a)
+	}
+	if apps[1].Size != 1_200_000_000 {
+		t.Errorf("runtime size = %d", apps[1].Size)
+	}
+	for text, want := range map[string]int64{
+		"803 bytes": 803, "1 byte": 1, "12.5 kB": 12_500, "3 TB": 3_000_000_000_000, "": 0, "big": 0,
+	} {
+		if got := parseFlatpakSize(text); got != want {
+			t.Errorf("parseFlatpakSize(%q) = %d, want %d", text, got, want)
+		}
+	}
+	if id, branch := runtimeID("org.gnome.Platform/aarch64/51"); id != "org.gnome.Platform" || branch != "51" {
+		t.Errorf("runtimeID = %s, %s", id, branch)
+	}
+}
+
+func TestDiskTotalsMessage(t *testing.T) {
+	const mb = 1024 * 1024
+	tests := []struct {
+		totals models.DiskTotals
+		want   string
+	}{
+		{models.DiskTotals{}, "Disk: 0B used"},
+		{models.DiskTotals{Formulae: 148 * mb, Cache: 41 * mb},
+			"Disk: formulae 148M, cache 41M"},
+		{models.DiskTotals{Formulae: 10 * mb, Old: 2 * mb, Casks: 5 * mb, Flatpak: 5 * mb, FlatpakRuntimes: 1024 * mb},
+			"Disk: formulae 10M (2.0M old), casks 5.0M, flatpak 5.0M, flatpak runtimes 1.0G"},
+		{models.DiskTotals{Unreadable: 2}, "Disk: 0B used (2 unreadable)"},
+	}
+	for _, tt := range tests {
+		if got := diskTotalsMessage(tt.totals); got != tt.want {
+			t.Errorf("got %q, want %q", got, tt.want)
 		}
 	}
 }

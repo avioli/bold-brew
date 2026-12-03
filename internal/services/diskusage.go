@@ -27,15 +27,17 @@ type DiskUsageService struct {
 	fdaOnce        sync.Once
 	fda            bool
 	getDirs        func() brewDirs
-	scanLock       sync.Mutex // one scan at a time
+	flatpaks       func() []models.FlatpakInstall // installed Flatpaks; nil skips them
+	scanLock       sync.Mutex                     // one scan at a time
 }
 
 func NewDiskUsageService() *DiskUsageService {
 	home, _ := os.UserHomeDir()
 	return &DiskUsageService{
-		usage:   map[string]*models.DiskUsage{},
-		homeDir: home,
-		getDirs: getBrewDirs,
+		usage:    map[string]*models.DiskUsage{},
+		homeDir:  home,
+		getDirs:  getBrewDirs,
+		flatpaks: listFlatpakInstalls,
 	}
 }
 
@@ -135,6 +137,9 @@ func (s *DiskUsageService) Scan(pkgs []models.Package, progress func()) bool {
 			progress()
 		}
 	}
+	if !s.measureFlatpaks(gen, z, get, &totals, progress) {
+		return false
+	}
 	totals.Unreadable += z.unreadable
 
 	s.mu.Lock()
@@ -144,6 +149,54 @@ func (s *DiskUsageService) Scan(pkgs []models.Package, progress func()) bool {
 	}
 	// The complete map also drops packages that are gone since the last scan.
 	s.usage, s.totals, s.scanned = usage, totals, true
+	return true
+}
+
+// measureFlatpaks records every installed Flatpak app (installed or listed
+// or not): the size flatpak reports, its data in ~/.var/app and the
+// runtime it uses. Runtimes count once in the totals. It returns false if a
+// newer scan started.
+func (s *DiskUsageService) measureFlatpaks(gen int, z *sizer, get func(models.PackageType, string) *models.DiskUsage,
+	totals *models.DiskTotals, progress func()) bool {
+	if s.flatpaks == nil {
+		return true
+	}
+	installs := s.flatpaks()
+	runtimes := map[string]int64{} // by "id/branch"
+	for _, in := range installs {
+		if !in.IsApp {
+			runtimes[in.ID+"/"+in.Branch] += in.Size
+			totals.FlatpakRuntimes += in.Size
+		}
+	}
+	for _, in := range installs {
+		if !in.IsApp {
+			continue
+		}
+		if s.stale(gen) {
+			return false
+		}
+		u := get(models.PackageTypeFlatpak, in.ID)
+		u.Installed += in.Size
+		u.InstalledPaths = append(u.InstalledPaths, models.SizedPath{Path: in.ID, Bytes: in.Size, Label: in.Branch})
+		if s.homeDir != "" {
+			data := filepath.Join(s.homeDir, ".var", "app", in.ID)
+			if paths, n := z.sizePaths([]string{data}); n > 0 {
+				u.AppDataPaths, u.AppData = paths, n
+			}
+		}
+		if id, branch := runtimeID(in.Runtime); id != "" {
+			u.Runtime, u.RuntimeSize = in.Runtime, runtimes[id+"/"+branch]
+		}
+		totals.Flatpak += in.Size
+		totals.FlatpakData += u.AppData
+		if !s.publish(gen, usageKey(models.PackageTypeFlatpak, in.ID), u) {
+			return false
+		}
+		if progress != nil {
+			progress()
+		}
+	}
 	return true
 }
 

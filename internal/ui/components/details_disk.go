@@ -26,7 +26,12 @@ func newStatus(pkg *models.Package) string {
 }
 
 func (d *Details) diskUsageSection(pkg *models.Package) string {
-	if d.diskUsage == nil || (pkg.Type != models.PackageTypeFormula && pkg.Type != models.PackageTypeCask) {
+	switch {
+	case d.diskUsage == nil:
+		return ""
+	case pkg.Type == models.PackageTypeFlatpak:
+		return d.flatpakDiskSection(pkg)
+	case pkg.Type != models.PackageTypeFormula && pkg.Type != models.PackageTypeCask:
 		return ""
 	}
 	u, scanned := d.diskUsage(pkg)
@@ -71,6 +76,32 @@ func (d *Details) diskUsageSection(pkg *models.Package) string {
 	}
 	for _, n := range notes {
 		sb.WriteString("[dim]" + tview.Escape(n) + "[-:-:-]\n")
+	}
+	return section("Disk Usage", strings.TrimSuffix(sb.String(), "\n"))
+}
+
+// flatpakDiskSection is the "Disk Usage" section of a Flatpak app: its size
+// as flatpak reports it, its data in ~/.var/app and the runtime it shares.
+func (d *Details) flatpakDiskSection(pkg *models.Package) string {
+	u, scanned := d.diskUsage(pkg)
+	if u == nil {
+		if !scanned && pkg.LocallyInstalled {
+			return section("Disk Usage", "[dim]Measuring...[-:-:-]")
+		}
+		return ""
+	}
+	var sb strings.Builder
+	sb.WriteString(bullet("Installed", FormatBytes(u.Installed)))
+	if u.AppData > 0 {
+		sb.WriteString(bullet("App data", FormatBytes(u.AppData)))
+		sb.WriteString(diskPaths(u.AppDataPaths))
+	}
+	if u.Runtime != "" {
+		runtime := tview.Escape(u.Runtime)
+		if u.RuntimeSize > 0 {
+			runtime += fmt.Sprintf(", %s, shared", FormatBytes(u.RuntimeSize))
+		}
+		sb.WriteString(bullet("Runtime", runtime))
 	}
 	return section("Disk Usage", strings.TrimSuffix(sb.String(), "\n"))
 }

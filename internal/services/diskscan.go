@@ -90,17 +90,29 @@ func (s *AppService) sizeText(pkg models.Package) string {
 	return ""
 }
 
-// diskTotalsMessage summarises a scan for the status bar.
+// diskTotalsMessage summarises a scan for the status bar, leaving out what
+// takes no space.
 func diskTotalsMessage(t models.DiskTotals) string {
-	parts := []string{"Disk: formulae " + components.FormatBytes(t.Formulae)}
-	if t.Old > 0 {
+	var parts []string
+	add := func(label string, n int64) {
+		if n > 0 {
+			parts = append(parts, label+" "+components.FormatBytes(n))
+		}
+	}
+	add("formulae", t.Formulae)
+	if t.Old > 0 && len(parts) > 0 {
 		parts[0] += fmt.Sprintf(" (%s old)", components.FormatBytes(t.Old))
 	}
-	parts = append(parts,
-		"casks "+components.FormatBytes(t.Casks),
-		"cask app data "+components.FormatBytes(t.AppData),
-		"cache "+components.FormatBytes(t.Cache))
-	msg := strings.Join(parts, ", ")
+	add("casks", t.Casks)
+	add("cask app data", t.AppData)
+	add("cache", t.Cache)
+	add("flatpak", t.Flatpak)
+	add("flatpak data", t.FlatpakData)
+	add("flatpak runtimes", t.FlatpakRuntimes)
+	msg := "Disk: 0B used"
+	if len(parts) > 0 {
+		msg = "Disk: " + strings.Join(parts, ", ")
+	}
 	if t.Unreadable > 0 {
 		msg += fmt.Sprintf(" (%d unreadable)", t.Unreadable)
 	}
