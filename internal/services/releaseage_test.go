@@ -61,6 +61,11 @@ func TestParseOCICreated(t *testing.T) {
 	if err != nil || !got.Equal(want) {
 		t.Errorf("manifest annotations: %v, %v", got, err)
 	}
+	// Older bottles carry a bare date.
+	got, err = parseOCICreated([]byte(`{"annotations":{"org.opencontainers.image.created":"2023-01-01"}}`))
+	if err != nil || !got.Equal(time.Date(2023, 1, 1, 0, 0, 0, 0, time.UTC)) {
+		t.Errorf("date only: got %v, %v", got, err)
+	}
 	if _, err := parseOCICreated([]byte(`{}`)); err == nil {
 		t.Error("want an error without annotations")
 	}

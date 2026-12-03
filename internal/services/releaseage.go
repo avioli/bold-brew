@@ -306,6 +306,15 @@ func (s *ReleaseAgeService) ghcrCreated(ctx context.Context, f *models.Formula) 
 	return parseOCICreated(data)
 }
 
+// parseOCITime reads an org.opencontainers.image.created value: RFC 3339, or
+// a bare date (midnight UTC), which older Homebrew bottles carry.
+func parseOCITime(v string) (time.Time, error) {
+	if t, err := time.Parse(time.RFC3339, v); err == nil {
+		return t, nil
+	}
+	return time.Parse(time.DateOnly, v)
+}
+
 // parseOCICreated reads the creation time from an OCI image index: its own
 // annotation, or else the newest of its manifests'.
 func parseOCICreated(data []byte) (time.Time, error) {
@@ -318,12 +327,12 @@ func parseOCICreated(data []byte) (time.Time, error) {
 	if err := json.Unmarshal(data, &index); err != nil {
 		return time.Time{}, err
 	}
-	if t, err := time.Parse(time.RFC3339, index.Annotations[ociCreatedKey]); err == nil {
+	if t, err := parseOCITime(index.Annotations[ociCreatedKey]); err == nil {
 		return t, nil
 	}
 	var newest time.Time
 	for _, m := range index.Manifests {
-		if t, err := time.Parse(time.RFC3339, m.Annotations[ociCreatedKey]); err == nil && t.After(newest) {
+		if t, err := parseOCITime(m.Annotations[ociCreatedKey]); err == nil && t.After(newest) {
 			newest = t
 		}
 	}
