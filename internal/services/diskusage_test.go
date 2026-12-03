@@ -99,6 +99,7 @@ func TestDiskUsageScan(t *testing.T) {
 	bar := s.Get(models.PackageTypeCask, "bar")
 	if bar == nil {
 		t.Fatal("no usage for bar")
+		return // t.Fatal stops the test; staticcheck does not know that here
 	}
 	if len(bar.InstalledPaths) != 2 || bar.Installed < 64*1024 {
 		t.Errorf("bar installed = %d %+v", bar.Installed, bar.InstalledPaths)
