@@ -4,7 +4,7 @@ Thanks for your interest in contributing! This guide will help you get set up an
 
 ## Prerequisites
 
-- **Go 1.25+**
+- **Go 1.26.5+** (the minimum in `go.mod`)
 - **Homebrew** (for testing package operations)
 - **Podman** (optional, for containerized builds)
 - **golangci-lint** (for local linting)
