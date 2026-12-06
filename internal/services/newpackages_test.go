@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"bbrew/internal/config"
+	"bbrew/internal/models"
 )
 
 func writeFile(t *testing.T, path, content string) {
@@ -107,5 +108,50 @@ func TestNewWithoutCache(t *testing.T) {
 	f, c := run(t, filepath.Join(t.TempDir(), "s.json"), "", time.Now(), defNew)
 	if len(f) != 0 || len(c) != 0 {
 		t.Errorf("no cache dir: got %v, %v", f, c)
+	}
+}
+
+func TestSeenMarksArePrunedWhenNoLongerNew(t *testing.T) {
+	cache, state := t.TempDir(), filepath.Join(t.TempDir(), "s.json")
+	t0 := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	names := filepath.Join(cache, "api/formula_names.txt")
+	writeFile(t, names, "a\n")
+	writeFile(t, filepath.Join(cache, "api/cask_names.txt"), "x\n")
+	run(t, state, cache, t0, defNew)
+	writeFile(t, names, "a\nb\n")
+	if f, _ := run(t, state, cache, t0.Add(time.Hour), defNew); !f["b"] {
+		t.Fatalf("b should be new: %v", f)
+	}
+
+	tr := &newTracker{path: state, now: time.Now}
+	tr.markSeen([]models.Package{
+		{Name: "b", Type: models.PackageTypeFormula, Version: "1.0"},
+		{Name: "x", Type: models.PackageTypeCask, Version: "2.0"}, // not new
+	})
+	want := map[string]string{"formula:b": "1.0", "cask:x": "2.0"}
+	if got := tr.seenVersions(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("seen = %v, want %v", got, want)
+	}
+
+	// Still within the window: b's mark stays, x's (never new) goes.
+	run(t, state, cache, t0.Add(2*24*time.Hour), defNew)
+	if got := tr.seenVersions(); !reflect.DeepEqual(got, map[string]string{"formula:b": "1.0"}) {
+		t.Fatalf("seen after 2 days = %v", got)
+	}
+
+	// Out of the window, also past the last visit: b is no longer new.
+	run(t, state, cache, t0.Add(9*24*time.Hour), defNew)
+	if got := tr.seenVersions(); len(got) != 0 {
+		t.Fatalf("seen after b left the New list = %v, want none", got)
+	}
+}
+
+func TestSeenMarksKeptWithoutNameList(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "s.json")
+	tr := &newTracker{path: state, now: time.Now}
+	tr.markSeen([]models.Package{{Name: "b", Type: models.PackageTypeFormula, Version: "1"}})
+	run(t, state, t.TempDir(), time.Now(), defNew) // cache without name lists
+	if len(tr.seenVersions()) != 1 {
+		t.Fatal("marks must survive a run that could not read the name lists")
 	}
 }

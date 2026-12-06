@@ -26,6 +26,8 @@ type Package struct {
 
 	// New: first seen by bbrew recently (see services/newpackages.go)
 	New bool
+	// Seen: New, and its page was opened at this version (gh, gs, gf)
+	Seen bool
 
 	// Health status
 	Deprecated bool // Marked as deprecated by Homebrew maintainers

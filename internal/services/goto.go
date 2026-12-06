@@ -186,25 +186,71 @@ func isBrewPackage(pkg *models.Package) bool {
 	return pkg.Type == models.PackageTypeFormula || pkg.Type == models.PackageTypeCask
 }
 
-// openHomepage opens the selected package's homepage in a browser, with
-// `brew home` for Homebrew packages and the system opener otherwise.
-func (s *InputService) openHomepage() {
-	pkg := s.selectedPackage()
-	if pkg == nil {
-		return
+// goTargets returns the packages gh, gs and gf open: the selection when
+// there is one, otherwise the package under the cursor.
+func (s *InputService) goTargets() []models.Package {
+	if pkgs := s.appService.selectedPackages(); len(pkgs) > 0 {
+		return pkgs
 	}
-	if isBrewPackage(pkg) {
-		s.runInBackground(fmt.Sprintf("Opening homepage of %s", pkg.Label()),
-			brewCommand("home", brewTypeFlag(pkg), pkg.Name), false) // #nosec G204
-		return
+	if pkg := s.selectedPackage(); pkg != nil {
+		return []models.Package{*pkg}
 	}
+	return nil
+}
 
-	url := pkg.Homepage
-	if !strings.HasPrefix(url, "https://") && !strings.HasPrefix(url, "http://") {
-		s.layout.GetNotifier().ShowWarning(fmt.Sprintf("No homepage for %s", pkg.Label()))
-		return
+// names returns the packages' names.
+func names(pkgs []models.Package) []string {
+	out := make([]string, len(pkgs))
+	for i := range pkgs {
+		out[i] = pkgs[i].Name
 	}
-	s.openURL(url)
+	return out
+}
+
+// openingLabel describes what is being opened: "homepage of foo" or
+// "homepages of 3 packages".
+func openingLabel(one, many string, pkgs []models.Package) string {
+	if len(pkgs) == 1 {
+		return one + " of " + pkgs[0].Label()
+	}
+	return fmt.Sprintf("%s of %d packages", many, len(pkgs))
+}
+
+// openHomepage opens the homepages of the selected packages (or the one
+// under the cursor) in a browser, with one `brew home` for the formulae and
+// one for the casks, and the system opener otherwise.
+func (s *InputService) openHomepage() {
+	var formulae, casks, opened []models.Package
+	var missing []string
+	for _, pkg := range s.goTargets() {
+		switch {
+		case pkg.Type == models.PackageTypeFormula:
+			formulae = append(formulae, pkg)
+		case pkg.Type == models.PackageTypeCask:
+			casks = append(casks, pkg)
+		case strings.HasPrefix(pkg.Homepage, "https://") || strings.HasPrefix(pkg.Homepage, "http://"):
+			s.openURL(pkg.Homepage)
+			opened = append(opened, pkg)
+		default:
+			missing = append(missing, pkg.Label())
+		}
+	}
+	for _, group := range []struct {
+		flag string
+		pkgs []models.Package
+	}{{"--formula", formulae}, {"--cask", casks}} {
+		if len(group.pkgs) == 0 {
+			continue
+		}
+		args := append([]string{"home", group.flag}, names(group.pkgs)...)
+		s.runInBackground("Opening "+openingLabel("homepage", "homepages", group.pkgs),
+			brewCommand(args...), false) // #nosec G204
+		opened = append(opened, group.pkgs...)
+	}
+	if len(missing) > 0 {
+		s.layout.GetNotifier().ShowWarning("No homepage for " + strings.Join(missing, ", "))
+	}
+	s.markSeen(opened)
 }
 
 // openURL opens a web page with the system opener.
@@ -229,33 +275,65 @@ func formulaePageURL(pkg *models.Package) string {
 	return ""
 }
 
-// openFormulaePage opens the selected package's page on formulae.brew.sh.
+// openFormulaePage opens the pages of the selected packages (or the one
+// under the cursor) on formulae.brew.sh.
 func (s *InputService) openFormulaePage() {
-	pkg := s.selectedPackage()
-	if pkg == nil {
-		return
+	var opened []models.Package
+	var missing []string
+	for _, pkg := range s.goTargets() {
+		page := formulaePageURL(&pkg)
+		if page == "" {
+			missing = append(missing, pkg.Label())
+			continue
+		}
+		s.openURL(page)
+		opened = append(opened, pkg)
 	}
-	page := formulaePageURL(pkg)
-	if page == "" {
-		s.layout.GetNotifier().ShowWarning(fmt.Sprintf("%s is not listed on formulae.brew.sh", pkg.Label()))
-		return
+	if len(missing) > 0 {
+		s.layout.GetNotifier().ShowWarning("Not listed on formulae.brew.sh: " + strings.Join(missing, ", "))
 	}
-	s.openURL(page)
+	s.markSeen(opened)
 }
 
-// openSource opens the selected formula's source repository with
-// `brew source` (formulae only). The menu offers it on Homebrew 7+ only.
+// openSource opens the source repositories of the selected formulae (or the
+// one under the cursor) with one `brew source`. The menu offers it on
+// Homebrew 7+ only.
 func (s *InputService) openSource() {
-	pkg := s.selectedPackage()
-	if pkg == nil {
-		return
+	var formulae []models.Package
+	skipped := 0
+	for _, pkg := range s.goTargets() {
+		if pkg.Type == models.PackageTypeFormula {
+			formulae = append(formulae, pkg)
+		} else {
+			skipped++
+		}
 	}
-	if pkg.Type != models.PackageTypeFormula {
+	if skipped > 0 {
 		s.layout.GetNotifier().ShowWarning("brew source only works for formulae")
+	}
+	if len(formulae) == 0 {
 		return
 	}
-	s.runInBackground(fmt.Sprintf("Opening source of %s", pkg.Label()),
-		brewCommand("source", pkg.Name), false) // #nosec G204
+	args := append([]string{"source"}, names(formulae)...)
+	s.runInBackground("Opening "+openingLabel("source", "sources", formulae),
+		brewCommand(args...), false) // #nosec G204
+	s.markSeen(formulae)
+}
+
+// markSeen records the new packages among pkgs as seen at their current
+// version, so the New filter shows them as [SEEN], and redraws the table.
+func (s *InputService) markSeen(pkgs []models.Package) {
+	var fresh []models.Package
+	for _, p := range pkgs {
+		if p.New && !p.Seen {
+			fresh = append(fresh, p)
+		}
+	}
+	if len(fresh) == 0 {
+		return
+	}
+	defaultNewTracker.markSeen(fresh)
+	s.appService.setSeen(fresh)
 }
 
 // selectedBrewPackage returns the selected package if brew commands apply to

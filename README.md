@@ -58,7 +58,7 @@ Bold Brew is the **official Terminal UI** for managing Homebrew in [**Project Bl
 Manage **Homebrew formulae**, **casks**, **Flatpak**, and **Mac App Store** apps from one interface. Select packages with `Space` or the select menu (`v`) to act on many at once. The actions menu (`a`) installs, updates, removes, reinstalls, fetches, pins, links, and starts or stops services, with confirmation dialogs and output streamed to the Log panel.
 
 ### Discovery and Filtering
-Fast search across 15,000+ packages. The filter picker (`f`) stacks installed, outdated, leaves, new (packages added to Homebrew in the last 7 days or since you last opened bbrew, whichever is longer; tagged `[NEW]`) deprecated/disabled, and other OS (packages that only install on another operating system; they are hidden unless installed while `hide_other_os` is on), so outdated + leaves shows just the outdated packages you installed yourself; add formulae or casks on top, and the panel title follows along ("Outdated Cask Leaves"). Jump to a package's dependencies (`gd`) or to what depends on it (`gu`). Sort by name, download popularity, rank, or disk size. See type indicators `[F]` `[C]` `[M]` at a glance.
+Fast search across 15,000+ packages. The filter picker (`f`) stacks installed, outdated, leaves, new (packages added to Homebrew in the last 7 days or since you last opened bbrew, whichever is longer; tagged `[NEW]`; once you open one with `gh`, `gs` or `gf` it shows as `[SEEN]` under the New filter, until a newer version arrives) deprecated/disabled, and other OS (packages that only install on another operating system; they are hidden unless installed while `hide_other_os` is on), so outdated + leaves shows just the outdated packages you installed yourself; add formulae or casks on top, and the panel title follows along ("Outdated Cask Leaves"). Jump to a package's dependencies (`gd`) or to what depends on it (`gu`). Sort by name, download popularity, rank, or disk size. See type indicators `[F]` `[C]` `[M]` at a glance.
 
 ### Details at a Glance
 The Details panel shows much of what `brew info` does, without running it: caveats, license, tap, pinned and keg-only status, install date, runtime, build and optional dependencies, installed packages that require it, conflicts, and aliases. The go menu (`g`) opens a package's homepage, source, or GitHub definition, or shows `brew info`, `log`, `livecheck`, or `cat` in the Log.
@@ -163,6 +163,13 @@ Inside the TUI, press `?` for every shortcut, `a` for package actions, `g` for t
 | `gh` | Open the homepage (`brew home`) |
 | `gf` | Open the package page on formulae.brew.sh |
 | `gs` | Open the source repository (`brew source`, formulae; only offered on Homebrew 7+) |
+
+`gh`, `gf` and `gs` open every selected package when there is a selection
+(one `brew home` or `brew source` for all of them), and mark the new ones
+seen: under the New filter they show `[SEEN]` instead of `[NEW]`, dimmed,
+until a newer version arrives. Marks are forgotten once a package is no
+longer new.
+
 | `gI` | Open the formula or cask definition on GitHub (`brew info --github`) |
 | `gi` | Show `brew info` in the Log |
 | `gd` | Filter to the dependencies, recursively (like `brew deps`); `Esc` clears |

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"bbrew/internal/config"
+	"bbrew/internal/models"
 )
 
 // New packages
@@ -32,6 +33,15 @@ type newState struct {
 	LastVisit int64            `json:"last_visit"` // unix seconds, 0 = never
 	Formulae  map[string]int64 `json:"formulae"`   // name -> first seen, 0 = baseline
 	Casks     map[string]int64 `json:"casks"`
+	// Seen: new packages whose page was opened (gh, gs, gf), keyed by
+	// seenKey, with the version then current. A newer version is new again.
+	// Marks are dropped once the package is no longer new.
+	Seen map[string]string `json:"seen,omitempty"`
+}
+
+// seenKey identifies a package in newState.Seen.
+func seenKey(p *models.Package) string {
+	return string(p.Type) + ":" + p.Name
 }
 
 // newTracker computes New flags and keeps the record up to date.
@@ -102,11 +112,13 @@ func (t *newTracker) newPackageNames(cacheDir string, cfg config.New) (formulae,
 		return map[string]bool{}, map[string]bool{}
 	}
 	api := filepath.Join(cacheDir, "api")
+	tracked := map[string]bool{} // kinds whose name list could be read
 	track := func(kind string, seen map[string]int64) (map[string]int64, map[string]bool) {
 		current := readNameSet(filepath.Join(api, kind+"_names.txt"))
 		if current == nil { // no list to compare: keep the record as it is
 			return seen, map[string]bool{}
 		}
+		tracked[kind] = true
 		before := readNameSet(filepath.Join(api, kind+"_names.before.txt"))
 		firstRun := seen == nil
 		next := make(map[string]int64, len(current))
@@ -129,8 +141,44 @@ func (t *newTracker) newPackageNames(cacheDir string, cfg config.New) (formulae,
 	}
 	s.Formulae, formulae = track("formula", s.Formulae)
 	s.Casks, casks = track("cask", s.Casks)
+
+	// Forget seen marks of packages that are no longer new.
+	for key := range s.Seen {
+		kind, name, _ := strings.Cut(key, ":")
+		added := formulae
+		if kind == string(models.PackageTypeCask) {
+			added = casks
+		}
+		if tracked[kind] && !added[name] {
+			delete(s.Seen, key)
+		}
+	}
 	t.save(s)
 	return formulae, casks
+}
+
+// seenVersions returns the seen marks: seenKey -> version.
+func (t *newTracker) seenVersions() map[string]string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.load().Seen
+}
+
+// markSeen records pkgs as seen at their current version.
+func (t *newTracker) markSeen(pkgs []models.Package) {
+	if len(pkgs) == 0 {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	s := t.load()
+	if s.Seen == nil {
+		s.Seen = map[string]string{}
+	}
+	for i := range pkgs {
+		s.Seen[seenKey(&pkgs[i])] = pkgs[i].Version
+	}
+	t.save(s)
 }
 
 // readNameSet reads one name per line, or returns nil if the file cannot be read.

@@ -59,6 +59,7 @@ type Row struct {
 	VersionColor tcell.Color
 	NameAttr     tcell.AttrMask // e.g. bold, for NO_COLOR
 	VersionAttr  tcell.AttrMask
+	Dim          bool // shown dimmed, e.g. a new package already seen
 	Selected     bool // marked for a batch action: ▶ on the left, ◀ on the right
 }
 
@@ -443,6 +444,9 @@ func (t *Table) renderRow(i int) {
 			c = t.cell(r.Rank, l.widths[col], tcell.ColorDefault).SetAlign(tview.AlignRight)
 		case ColSize:
 			c = t.cell(r.Size, l.widths[col], tcell.ColorDefault).SetAlign(tview.AlignRight)
+		}
+		if r.Dim {
+			c.SetAttributes(c.Attributes | tcell.AttrDim)
 		}
 		view.SetCell(row, pos+1, c)
 	}

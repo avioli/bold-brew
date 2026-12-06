@@ -19,6 +19,9 @@ func (d *Details) SetDiskUsageFunc(f func(pkg *models.Package) (*models.DiskUsag
 
 // newStatus marks packages that bbrew first saw recently.
 func newStatus(pkg *models.Package) string {
+	if pkg.New && pkg.Seen {
+		return ", [green]new[-:-:-] (seen)"
+	}
 	if pkg.New {
 		return ", [green]new[-:-:-]"
 	}

@@ -206,7 +206,13 @@ func (s *AppService) setResults(data *[]models.Package, scrollToTop bool) {
 			row.NameColor = tcell.ColorGreen
 		}
 		if info.New {
-			row.Description = "[NEW] " + row.Description
+			// Under the New filter, packages already looked at say so.
+			if info.Seen && s.activeFilter.Has(StatusNew) {
+				row.Description = "[SEEN] " + row.Description
+				row.Dim = !s.noColor
+			} else {
+				row.Description = "[NEW] " + row.Description
+			}
 		}
 		if info.LocallyInstalled && info.Outdated {
 			row.VersionColor = tcell.ColorOrange
@@ -276,4 +282,26 @@ func rankText(rank int) string {
 		return ""
 	}
 	return fmt.Sprintf("%d", rank)
+}
+
+// setSeen flags pkgs as seen in the loaded package lists and redraws.
+func (s *AppService) setSeen(pkgs []models.Package) {
+	keys := map[string]bool{}
+	for i := range pkgs {
+		keys[seenKey(&pkgs[i])] = true
+	}
+	s.mu.Lock()
+	for _, list := range []*[]models.Package{s.packages, s.brewfilePackages} {
+		if list == nil {
+			continue
+		}
+		for i := range *list {
+			if p := &(*list)[i]; p.New && keys[seenKey(p)] {
+				p.Seen = true
+			}
+		}
+	}
+	s.mu.Unlock()
+	s.search(s.layout.GetSearch().Field().GetText(), false)
+	s.refreshDetails()
 }

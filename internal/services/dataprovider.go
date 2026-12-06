@@ -755,6 +755,7 @@ func (d *DataProvider) GetPackages() *[]models.Package {
 	}
 
 	newFormulae, newCasks := defaultNewTracker.newPackageNames(getBrewDirs().Cache, config.Get().New)
+	seen := defaultNewTracker.seenVersions()
 
 	*d.allPackages = make([]models.Package, 0, len(packageMap))
 	for _, pkg := range packageMap {
@@ -762,6 +763,9 @@ func (d *DataProvider) GetPackages() *[]models.Package {
 			pkg.New = newCasks[pkg.Name]
 		} else {
 			pkg.New = newFormulae[pkg.Name]
+		}
+		if v, ok := seen[seenKey(&pkg)]; ok && pkg.New && v == pkg.Version {
+			pkg.Seen = true
 		}
 		*d.allPackages = append(*d.allPackages, pkg)
 	}
