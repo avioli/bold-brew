@@ -209,7 +209,9 @@ func (s *AppService) setResults(data *[]models.Package, scrollToTop bool) {
 			// Under the New filter, packages already looked at say so.
 			if info.Seen && s.activeFilter.Has(StatusNew) {
 				row.Description = "[SEEN] " + row.Description
-				row.Dim = !s.noColor
+				if !s.noColor {
+					row.GreyPrefix = len("[SEEN] ")
+				}
 			} else {
 				row.Description = "[NEW] " + row.Description
 			}

@@ -59,7 +59,7 @@ type Row struct {
 	VersionColor tcell.Color
 	NameAttr     tcell.AttrMask // e.g. bold, for NO_COLOR
 	VersionAttr  tcell.AttrMask
-	Dim          bool // shown dimmed, e.g. a new package already seen
+	GreyPrefix   int  // length of a leading part of Description shown in grey, e.g. "[SEEN] "
 	Selected     bool // marked for a batch action: ▶ on the left, ◀ on the right
 }
 
@@ -438,15 +438,15 @@ func (t *Table) renderRow(i int) {
 			c = t.cell(r.Version, l.widths[col], r.VersionColor).SetAttributes(r.VersionAttr)
 		case ColDescription:
 			c = t.cell(r.Description, l.widths[col], tcell.ColorDefault)
+			if n := r.GreyPrefix; n > 0 && n <= len(r.Description) {
+				c.SetText("[gray]" + tview.Escape(r.Description[:n]) + "[-]" + tview.Escape(r.Description[n:]))
+			}
 		case ColDownloads:
 			c = t.cell(r.Downloads, l.widths[col], tcell.ColorDefault).SetAlign(tview.AlignRight)
 		case ColRank:
 			c = t.cell(r.Rank, l.widths[col], tcell.ColorDefault).SetAlign(tview.AlignRight)
 		case ColSize:
 			c = t.cell(r.Size, l.widths[col], tcell.ColorDefault).SetAlign(tview.AlignRight)
-		}
-		if r.Dim {
-			c.SetAttributes(c.Attributes | tcell.AttrDim)
 		}
 		view.SetCell(row, pos+1, c)
 	}

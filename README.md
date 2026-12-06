@@ -166,7 +166,7 @@ Inside the TUI, press `?` for every shortcut, `a` for package actions, `g` for t
 
 `gh`, `gf` and `gs` open every selected package when there is a selection
 (one `brew home` or `brew source` for all of them), and mark the new ones
-seen: under the New filter they show `[SEEN]` instead of `[NEW]`, dimmed,
+seen: under the New filter they show `[SEEN]` (in grey) instead of `[NEW]`,
 until a newer version arrives. Marks are forgotten once a package is no
 longer new.
 
