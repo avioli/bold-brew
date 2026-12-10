@@ -69,7 +69,7 @@ Disk usage is measured in the background: the Size column shows what each instal
 in the totals.
 
 ### Fits Your Terminal
-Columns size themselves to the available width. When space runs short, Bold Brew drops the outer borders and trims padding, shortens headings, hides the Details panel (press `Enter` for a popup, or `D` to toggle it), and lets you scroll the Version, Description, Downloads, Rank, and Size columns with `h`/`l` while Type and Name stay put. Status messages appear at the bottom, each for at least three seconds. Press `b` to turn the borders off yourself (the choice is saved); the Log
+Columns size themselves to the available width. When space runs short, Bold Brew drops the outer borders and trims padding, shortens headings, hides the Details panel (press `Enter` for a popup, or `D` to toggle it), and lets you scroll the Version, Description, Downloads, Rank, and Size columns with `h`/`l` while Type and Name stay put. Status messages appear at the bottom, each for at least three seconds; when several queue up, each shows its place, like `[2/3]`, until the last has had its three seconds. Press `b` to turn the borders off yourself (the choice is saved); the Log
 then keeps a line with its title across the top.
 
 ### Respects NO_COLOR

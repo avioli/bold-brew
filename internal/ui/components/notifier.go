@@ -1,6 +1,7 @@
 package components
 
 import (
+	"fmt"
 	"sync"
 	"time"
 
@@ -26,12 +27,20 @@ type statusMessage struct {
 // Notifier shows status messages one at a time. Each message stays for at
 // least MessageMinDuration; messages arriving sooner are queued. The last
 // message stays until another one replaces it.
+//
+// Messages that queue up behind one another form a run, and while it lasts
+// each shows its place in it, e.g. "Installed wget [2/3]". The total grows
+// at once as messages arrive. The counter is dropped MessageMinDuration
+// after the last message of the run appears.
 type Notifier struct {
 	view  *tview.TextView
 	theme *theme.Theme
 
 	mu        sync.Mutex
 	queue     []statusMessage
+	current   statusMessage // the message on screen
+	index     int           // its place in the run; 0 when no run
+	total     int           // messages in the run
 	shownAt   time.Time
 	timer     *time.Timer
 	scheduler func(func()) // runs a function on the UI goroutine and redraws
@@ -79,6 +88,7 @@ func (n *Notifier) Clear() {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	n.queue = nil
+	n.current, n.index, n.total = statusMessage{}, 0, 0
 	n.view.Clear()
 }
 
@@ -88,21 +98,39 @@ func (n *Notifier) push(text string, color tcell.Color) {
 
 	msg := statusMessage{text: text, color: color}
 	if n.scheduler == nil || (len(n.queue) == 0 && time.Since(n.shownAt) >= MessageMinDuration) {
+		n.index, n.total = 1, 1
 		n.display(msg)
 		return
 	}
 
-	n.queue = append(n.queue, msg)
-	if len(n.queue) > maxPendingMessages {
-		n.queue = n.queue[len(n.queue)-maxPendingMessages:]
+	if n.total == 0 { // the message on screen starts the run
+		n.index, n.total = 1, 1
 	}
+	n.total++
+	n.queue = append(n.queue, msg)
+	if drop := len(n.queue) - maxPendingMessages; drop > 0 {
+		n.queue = n.queue[drop:]
+		n.total -= drop // count only messages that will be shown
+	}
+	n.render()
 	n.armTimer()
 }
 
 // display shows a message now. Caller holds n.mu.
 func (n *Notifier) display(msg statusMessage) {
 	n.shownAt = time.Now()
-	n.view.SetTextColor(msg.color).SetText(" " + tview.Escape(msg.text) + " ")
+	n.current = msg
+	n.render()
+}
+
+// render draws the current message with the run counter, if any. Caller
+// holds n.mu.
+func (n *Notifier) render() {
+	text := n.current.text
+	if n.total > 1 {
+		text += fmt.Sprintf(" [%d/%d]", n.index, n.total)
+	}
+	n.view.SetTextColor(n.current.color).SetText(" " + tview.Escape(text) + " ")
 }
 
 // armTimer schedules the next queued message. Caller holds n.mu.
@@ -116,17 +144,22 @@ func (n *Notifier) armTimer() {
 	})
 }
 
-// next shows the next queued message; runs on the UI goroutine.
+// next shows the next queued message, or when none is left ends the run
+// and drops the counter; runs on the UI goroutine.
 func (n *Notifier) next() {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	n.timer = nil
 	if len(n.queue) == 0 {
+		if n.total > 1 {
+			n.index, n.total = 0, 0
+			n.render()
+		}
 		return
 	}
+	n.index++
 	n.display(n.queue[0])
 	n.queue = n.queue[1:]
-	if len(n.queue) > 0 {
-		n.armTimer()
-	}
+	// Come back for the next message, or to drop the counter.
+	n.armTimer()
 }
