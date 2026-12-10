@@ -10,8 +10,9 @@ import (
 const LegendText = "? Help | Esc/q Quit"
 
 type Legend struct {
-	view  *tview.TextView
-	theme *theme.Theme
+	view     *tview.TextView
+	theme    *theme.Theme
+	activity string // background work, shown before the help
 }
 
 func NewLegend(theme *theme.Theme) *Legend {
@@ -31,7 +32,21 @@ func (l *Legend) View() *tview.TextView {
 	return l.view
 }
 
+// SetActivity shows background work, e.g. "disk 120/458 · reload", before
+// the help; "" for none.
+func (l *Legend) SetActivity(text string) {
+	l.activity = text
+	l.view.SetText(l.text())
+}
+
+func (l *Legend) text() string {
+	if l.activity == "" {
+		return LegendText
+	}
+	return "[::d]" + tview.Escape(l.activity) + "[::-] | " + LegendText
+}
+
 // Width is the number of columns the legend needs.
 func (l *Legend) Width() int {
-	return tview.TaggedStringWidth(LegendText) + 1
+	return tview.TaggedStringWidth(l.text()) + 1
 }

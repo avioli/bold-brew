@@ -24,6 +24,15 @@ func (s *AppService) startDiskScan() {
 	copy(pkgs, *s.packages)
 	s.mu.RUnlock()
 
+	installed := 0
+	for i := range pkgs {
+		if pkgs[i].LocallyInstalled {
+			installed++
+		}
+	}
+	var measured atomic.Int32
+	gen := s.diskScanGen.Add(1)
+	s.activity.set("disk", fmt.Sprintf("disk 0/%d", installed))
 	refresh := func() {
 		s.search(s.layout.GetSearch().Field().GetText(), false)
 		s.refreshDetails()
@@ -34,10 +43,14 @@ func (s *AppService) startDiskScan() {
 	var last time.Time
 	var pending atomic.Bool
 	progress := func() {
+		measured.Add(1)
 		if time.Since(last) < diskRefreshInterval || !pending.CompareAndSwap(false, true) {
 			return
 		}
 		last = time.Now()
+		if s.diskScanGen.Load() == gen {
+			s.activity.set("disk", fmt.Sprintf("disk %d/%d", measured.Load(), installed))
+		}
 		s.app.QueueUpdateDraw(func() {
 			refresh()
 			pending.Store(false)
@@ -45,7 +58,11 @@ func (s *AppService) startDiskScan() {
 	}
 
 	go func() {
-		if !s.diskUsage.Scan(pkgs, progress) {
+		ok := s.diskUsage.Scan(pkgs, progress)
+		if s.diskScanGen.Load() == gen {
+			s.activity.done("disk") // a newer scan shows its own
+		}
+		if !ok {
 			return
 		}
 		totals, _ := s.diskUsage.Totals()
@@ -64,7 +81,9 @@ func (s *AppService) startScanSome(pkgs []models.Package) {
 		return
 	}
 	go func() {
+		s.activity.set("disk-some", "disk")
 		s.diskUsage.ScanSome(pkgs)
+		s.activity.done("disk-some")
 		s.app.QueueUpdateDraw(func() {
 			s.search(s.layout.GetSearch().Field().GetText(), false)
 			s.refreshDetails()

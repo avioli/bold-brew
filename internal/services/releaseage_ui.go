@@ -40,6 +40,13 @@ func (s *AppService) setupReleaseAge() {
 			})
 		})
 	})
+	s.releaseAge.SetPendingFunc(func(n int) {
+		if n == 0 {
+			s.activity.done("lookups")
+		} else {
+			s.activity.set("lookups", fmt.Sprintf("lookups %d", n))
+		}
+	})
 	s.layout.GetDetails().SetReleaseFunc(func(pkg *models.Package) (models.ReleaseInfo, int) {
 		return s.releaseInfo(*pkg)
 	})

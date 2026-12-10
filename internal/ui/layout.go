@@ -61,6 +61,7 @@ type LayoutInterface interface {
 	GetDetails() *components.Details
 	GetOutput() *components.Output
 	GetLegend() *components.Legend
+	SetActivity(text string)
 	GetNotifier() *components.Notifier
 	GetModal() *components.Modal
 	GetHelpScreen() *components.HelpScreen
@@ -289,11 +290,20 @@ func (l *Layout) SetPackagesTitle(title string) {
 
 func (l *Layout) SetSelectedCount(n int) { l.selectedCount = n }
 
-func (l *Layout) GetSearch() *components.Search         { return l.search }
-func (l *Layout) GetTable() *components.Table           { return l.table }
-func (l *Layout) GetDetails() *components.Details       { return l.details }
-func (l *Layout) GetOutput() *components.Output         { return l.output }
-func (l *Layout) GetLegend() *components.Legend         { return l.legend }
+func (l *Layout) GetSearch() *components.Search   { return l.search }
+func (l *Layout) GetTable() *components.Table     { return l.table }
+func (l *Layout) GetDetails() *components.Details { return l.details }
+func (l *Layout) GetOutput() *components.Output   { return l.output }
+func (l *Layout) GetLegend() *components.Legend   { return l.legend }
+
+// SetActivity shows background work in the status bar, before the help,
+// and makes room for it.
+func (l *Layout) SetActivity(text string) {
+	l.legend.SetActivity(text)
+	if l.statusRow != nil {
+		l.statusRow.ResizeItem(l.legend.View(), l.legend.Width(), 0)
+	}
+}
 func (l *Layout) GetNotifier() *components.Notifier     { return l.notifier }
 func (l *Layout) GetModal() *components.Modal           { return l.modal }
 func (l *Layout) GetHelpScreen() *components.HelpScreen { return l.helpScreen }

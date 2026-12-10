@@ -141,6 +141,12 @@ func (s *AppService) forceRefreshResults() {
 // refreshResults reloads the package data as f says and updates the results
 // in the UI. On error the data loaded before stays.
 func (s *AppService) refreshResults(f Freshness) error {
+	label := "reload"
+	if f == FreshAll {
+		label = "package lists"
+	}
+	s.activity.set("reload", label)
+	defer s.activity.done("reload")
 	err := s.dataProvider.SetupData(f)
 	newPackages := s.dataProvider.GetPackages()
 

@@ -69,9 +69,12 @@ type ReleaseAgeService struct {
 	queue    chan releaseJob
 	client   *http.Client
 	onUpdate func() // called (on a worker goroutine) after each lookup
-	dirty    bool
-	persist  bool // save to the disk cache (off in tests)
-	startup  sync.Once
+	// onPending, when set, gets the number of lookups queued or running
+	// whenever it changes.
+	onPending func(n int)
+	dirty     bool
+	persist   bool // save to the disk cache (off in tests)
+	startup   sync.Once
 
 	// lookup functions, replaceable in tests
 	formulaDate func(ctx context.Context, f *models.Formula) (releaseResult, error)
@@ -99,6 +102,10 @@ func NewReleaseAgeService() *ReleaseAgeService {
 	}
 	return s
 }
+
+// SetPendingFunc sets what to call with the number of queued or running
+// lookups whenever it changes.
+func (s *ReleaseAgeService) SetPendingFunc(f func(n int)) { s.onPending = f }
 
 // SetUpdateFunc sets what to call after each finished lookup.
 func (s *ReleaseAgeService) SetUpdateFunc(f func()) { s.onUpdate = f }
@@ -162,7 +169,14 @@ func (s *ReleaseAgeService) Request(pkgs []models.Package) {
 	cfg := config.Get().ReleaseAge
 	s.startup.Do(s.startWorkers)
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	before := len(s.pending)
+	defer func() {
+		n := len(s.pending)
+		s.mu.Unlock()
+		if n != before && s.onPending != nil {
+			s.onPending(n)
+		}
+	}()
 	for _, pkg := range pkgs {
 		if !lookupable(pkg, cfg) {
 			continue
@@ -251,7 +265,11 @@ func (s *ReleaseAgeService) run(job releaseJob) {
 		Size: r.size, V: releaseLookupVersion}
 	s.dirty = true
 	idle := len(s.pending) == 0
+	left := len(s.pending)
 	s.mu.Unlock()
+	if s.onPending != nil {
+		s.onPending(left)
+	}
 
 	if idle {
 		s.save()

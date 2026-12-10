@@ -46,6 +46,8 @@ type AppService struct {
 
 	mu               sync.RWMutex // Protects packages, filteredPackages, brewfilePackages, activeFilter
 	refreshing       atomic.Bool  // a refreshAll is running
+	activity         *activity    // background work, shown in the status bar
+	diskScanGen      atomic.Int64 // the latest full disk scan, for its activity label
 	rescanAll        atomic.Bool  // the next refreshResults measures all disk usage
 	packages         *[]models.Package
 	filteredPackages *[]models.Package
@@ -105,6 +107,7 @@ var NewAppService = func() AppServiceInterface {
 
 		brewfilePath:     "",
 		brewfilePackages: new([]models.Package),
+		activity:         newActivity(),
 	}
 
 	// Initialize services
@@ -187,7 +190,9 @@ func (s *AppService) refreshAll(rescanAll bool) bool {
 	s.app.QueueUpdateDraw(func() {
 		s.layout.GetNotifier().ShowWarning("Updating Homebrew formulae...")
 	})
+	s.activity.set("update", "brew update")
 	updateErr := s.brewService.UpdateHomebrew()
+	s.activity.done("update")
 	// Reload even if brew update failed: the lists come from formulae.brew.sh.
 	if rescanAll {
 		s.rescanAll.Store(true)
@@ -251,7 +256,9 @@ func (s *AppService) BuildApp() {
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
 
+		s.activity.set("bbrew", "version check")
 		latestVersion, err := s.selfUpdateService.CheckForUpdates(ctx)
+		s.activity.done("bbrew")
 		if err != nil || latestVersion == AppVersion {
 			return
 		}
@@ -313,6 +320,11 @@ func (s *AppService) BuildApp() {
 	// Set the root of the application to the layout's root and focus on the table view
 	s.app.SetRoot(s.layout.Root(), true)
 	s.app.SetFocus(s.layout.GetTable().View())
+	// Background work in the status bar. Drawn from a goroutine, as work
+	// may start on the UI goroutine; the draw reads the latest text.
+	s.activity.show = func() {
+		go s.app.QueueUpdateDraw(func() { s.layout.SetActivity(s.activity.text()) })
+	}
 
 	// Start background tasks: install taps first (if Brewfile mode), then update Homebrew
 	go func() {

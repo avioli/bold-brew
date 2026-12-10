@@ -79,3 +79,19 @@ func TestNotifierProgress(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestLegendActivity(t *testing.T) {
+	l := NewLegend(&theme.Theme{})
+	plain := l.Width()
+	l.SetActivity("disk 3/9")
+	if l.Width() != plain+len("disk 3/9 | ") {
+		t.Errorf("width %d, want %d", l.Width(), plain+len("disk 3/9 | "))
+	}
+	if got := l.View().GetText(true); got != "disk 3/9 | "+LegendText {
+		t.Errorf("text %q", got)
+	}
+	l.SetActivity("")
+	if l.Width() != plain {
+		t.Error("width not restored")
+	}
+}

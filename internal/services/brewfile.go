@@ -366,6 +366,8 @@ func (s *AppService) fetchTapPackages() {
 	if !s.IsBrewfileMode() || len(s.brewfileTaps) == 0 {
 		return
 	}
+	s.activity.set("taps", "tap packages")
+	defer s.activity.done("taps")
 
 	result, err := parseBrewfileWithTaps(s.brewfilePath)
 	if err != nil {
