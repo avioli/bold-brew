@@ -280,12 +280,12 @@ func TestSelectionNoneApplicableOnlyCancels(t *testing.T) {
 	selectAll(t, s, screen, pkgs)
 	screen.InjectKey(tcell.KeyRune, 'a', tcell.ModNone)
 	waitFor(t, s.app, screen, "Actions: 2 selected")
+	// Pin does not apply to casks: the menu shows it dimmed with the
+	// reason, and choosing it only says so.
+	waitFor(t, s.app, screen, "Pin (exclude from Update all) (all selected: cask)")
 	screen.InjectKey(tcell.KeyRune, 'p', tcell.ModNone)
-	text := waitFor(t, s.app, screen, "The selected packages cannot be pinned")
-	if strings.Contains(text, "Confirm") {
-		t.Errorf("notice offers Confirm:\n%s", text)
-	}
-	screen.InjectKey(tcell.KeyEnter, 0, tcell.ModNone) // Cancel
+	waitFor(t, s.app, screen, "Pin (exclude from Update all): all selected: cask")
+	screen.InjectKey(tcell.KeyEsc, 0, tcell.ModNone)
 	waitFor(t, s.app, screen, "(2 selected)")
 	for _, c := range calls() {
 		if strings.HasPrefix(c, "pin") {

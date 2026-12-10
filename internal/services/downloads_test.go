@@ -12,6 +12,7 @@ import (
 
 	"bbrew/internal/config"
 	"bbrew/internal/models"
+	"bbrew/internal/ui/components"
 )
 
 func TestFailureMarks(t *testing.T) {
@@ -55,6 +56,9 @@ func TestFetchConfirmShowsSize(t *testing.T) {
 	s.releaseAge.formulaDate = func(context.Context, *models.Formula) (releaseResult, error) {
 		return releaseResult{time: time.Now().Add(-48 * time.Hour), size: 3 << 20}, nil
 	}
+	// Queue status messages as the app does, so that "Fetched jq" gets its
+	// time before the disk scan's message.
+	s.layout.GetNotifier().SetScheduler(func(f func()) { s.app.QueueUpdateDraw(f) })
 	pkg := models.NewPackageFromFormula(testFormula("jq", "1.8.1", 0, 0))
 	s.app.QueueUpdateDraw(func() {
 		s.dataProvider = &stubData{pkgs: []models.Package{pkg}}
@@ -69,5 +73,5 @@ func TestFetchConfirmShowsSize(t *testing.T) {
 	waitFor(t, s.app, screen, "Download size: 3.0M")
 	screen.InjectKey(tcell.KeyEnter, 0, tcell.ModNone)
 	waitCalls(t, calls, "fetch_--formula_jq")
-	waitFor(t, s.app, screen, "Fetched jq")
+	waitForWithin(t, s.app, screen, "Fetched jq", 2*components.MessageMinDuration)
 }

@@ -21,6 +21,11 @@ type menuItem struct {
 	action func()
 }
 
+// menuChecks says, by menu key, why an item does not apply right now (""
+// when it does). Such an item is shown dimmed with the reason, and choosing
+// it only shows the reason.
+type menuChecks map[rune]func() string
+
 // menuSeparator is a line between groups of menu items; it cannot be chosen.
 var menuSeparator = menuItem{}
 
@@ -72,6 +77,16 @@ func (s *InputService) menuLabel(key rune, label string) string {
 	}
 	return fmt.Sprintf("[#%06x]%s[-] %s", s.appService.theme.WarningColor.Hex(),
 		tview.Escape(string(key)), tview.Escape(label))
+}
+
+// menuLabelUnavailable is a menu entry that does not apply: dimmed, with
+// the reason.
+func (s *InputService) menuLabelUnavailable(key rune, label, why string) string {
+	text := fmt.Sprintf("%c %s (%s)", key, label, why)
+	if s.appService.noColor {
+		text = fmt.Sprintf("(%c) %s (%s)", key, label, why)
+	}
+	return "[::d]" + tview.Escape(text) + "[::-]"
 }
 
 // newMenuList creates a list for a popup menu whose entries are triggered by
@@ -132,12 +147,27 @@ func (s *InputService) showOverlay(name string, list *tview.List, width int) {
 // showMenu shows a popup menu. Pressing an item's key (or Enter on it)
 // closes the menu and runs the item; Esc or q close it.
 func (s *InputService) showMenu(title string, items []menuItem) {
+	s.showMenuChecked(title, items, nil)
+}
+
+// showMenuChecked is showMenu with checks for items that may not apply.
+func (s *InputService) showMenuChecked(title string, items []menuItem, checks menuChecks) {
 	keys := make([]rune, len(items))
 	for i, item := range items {
 		keys[i] = item.key
 	}
+	why := make([]string, len(items))
+	for i, item := range items {
+		if check := checks[item.key]; check != nil && !item.isSeparator() {
+			why[i] = check()
+		}
+	}
 	run := func(i int) {
 		if items[i].isSeparator() {
+			return
+		}
+		if why[i] != "" {
+			s.layout.GetNotifier().ShowWarning(fmt.Sprintf("%s: %s", items[i].label, why[i]))
 			return
 		}
 		s.closeOverlay()
@@ -152,6 +182,9 @@ func (s *InputService) showMenu(title string, items []menuItem) {
 			continue
 		}
 		text := s.menuLabel(item.key, item.label)
+		if why[i] != "" {
+			text = s.menuLabelUnavailable(item.key, item.label, why[i])
+		}
 		list.AddItem(text, "", 0, func() { run(i) })
 		width = max(width, tview.TaggedStringWidth(text)+6) // border, padding, margin
 	}

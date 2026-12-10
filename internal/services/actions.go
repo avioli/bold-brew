@@ -12,20 +12,48 @@ import (
 // actionMenuItems returns the entries of the a (actions) menu. Those above
 // the separator act on the selected packages when there are any, and
 // otherwise on the package under the cursor; those below ignore the selection.
-func (s *InputService) actionMenuItems() []menuItem {
+// The checks say which items do not apply to the cursor package or the
+// selection right now.
+func (s *InputService) actionMenuItems() ([]menuItem, menuChecks) {
+	checks := menuChecks{}
+	sel := func(key rune, a selectionAction, single func()) func() {
+		checks[key] = s.selectionCheck(a)
+		return s.onSelection(a, single)
+	}
 	brewSimple := func(command, doing, done string, formulaOnly bool) brewActionSpec {
 		return brewActionSpec{command: command, doing: doing, done: done,
 			formulaOnly: formulaOnly, installedOnly: formulaOnly, typeFlag: !formulaOnly, refresh: formulaOnly}
 	}
 	single := func(spec brewActionSpec) func() { return func() { s.brewAction(spec) } }
-	formulaAction := func(command, verb, past, doing, done string) func() {
-		return s.onSelection(selectionAction{
+	// formulaAction acts on installed formulae; state says why one is
+	// already done (pinned, linked...), or "".
+	formulaAction := func(key rune, command, verb, past, doing, done string, state func(f *models.Formula) string) func() {
+		return sel(key, selectionAction{
 			verb: verb, past: past, doing: doing, done: done,
-			skip: installedFormula, brew: []string{command}, refresh: true,
+			skip: func(p *models.Package) string {
+				if r := installedFormula(p); r != "" {
+					return r
+				}
+				return state(p.Formula)
+			},
+			brew: []string{command}, refresh: true,
 		}, single(brewSimple(command, doing, done, true)))
 	}
-	service := func(command, verb, past, doing, done string) func() {
-		return s.onSelection(selectionAction{
+	unless := func(cond func(f *models.Formula) bool, why string) func(f *models.Formula) string {
+		return func(f *models.Formula) string {
+			if f != nil && cond(f) {
+				return why
+			}
+			return ""
+		}
+	}
+	pinned := func(f *models.Formula) bool { return f.Pinned }
+	linked := func(f *models.Formula) bool { return f.LinkedKeg != "" }
+	not := func(c func(f *models.Formula) bool) func(f *models.Formula) bool {
+		return func(f *models.Formula) bool { return !c(f) }
+	}
+	service := func(key rune, command, verb, past, doing, done string) func() {
+		return sel(key, selectionAction{
 			verb: verb, past: past, doing: doing, done: done,
 			skip: func(p *models.Package) string {
 				if p.Type != models.PackageTypeFormula || p.Formula == nil || p.Formula.Service == nil {
@@ -37,8 +65,16 @@ func (s *InputService) actionMenuItems() []menuItem {
 		}, func() { s.serviceAction(command, doing, done) })
 	}
 
+	// brew cleanup --prune=all NAME removes every download of NAME, also
+	// the current version's, and old versions of an installed formula.
+	cleanup := selectionAction{
+		verb: "clean up", past: "cleaned up", doing: "Cleaning up", done: "Cleaned up",
+		skip:  s.nothingToClean,
+		brew:  []string{"cleanup", "--prune=all"},
+		freed: true, rescan: true,
+	}
 	items := []menuItem{
-		{'i', "Install", s.onSelection(selectionAction{
+		{'i', "Install", sel('i', selectionAction{
 			verb: "install", past: "installed", doing: "Installing", done: "Installed",
 			skip: func(p *models.Package) string {
 				if p.LocallyInstalled {
@@ -51,7 +87,7 @@ func (s *InputService) actionMenuItems() []menuItem {
 			mas:     func(p models.Package, w io.Writer) error { return s.appService.masService.InstallApp(p, w) },
 			release: true, refresh: true,
 		}, s.handleInstallPackageEvent)},
-		{'u', "Update", s.onSelection(selectionAction{
+		{'u', "Update", sel('u', selectionAction{
 			verb: "update", past: "updated", doing: "Updating", done: "Updated",
 			skip: func(p *models.Package) string {
 				if r := notInstalled(p); r != "" {
@@ -66,29 +102,29 @@ func (s *InputService) actionMenuItems() []menuItem {
 			flatpak: func(p models.Package, w io.Writer) error { return s.flatpakService.UpdatePackage(p, w) },
 			release: true, refresh: true,
 		}, s.handleUpdatePackageEvent)},
-		{'r', "Remove (uninstall)", s.onSelection(selectionAction{
+		{'r', "Remove (uninstall)", sel('r', selectionAction{
 			verb: "remove", past: "removed", doing: "Removing", done: "Removed", danger: "Uninstall",
 			skip: notInstalled, brew: []string{"uninstall"}, typeFlag: true,
 			flatpak: func(p models.Package, w io.Writer) error { return s.flatpakService.RemovePackage(p, w) },
 			mas:     func(p models.Package, w io.Writer) error { return s.appService.masService.RemoveApp(p, w) },
 			refresh: true,
 		}, s.handleRemovePackageEvent)},
-		{'I', "Reinstall", s.onSelection(selectionAction{
+		{'I', "Reinstall", sel('I', selectionAction{
 			verb: "reinstall", past: "reinstalled", doing: "Reinstalling", done: "Reinstalled",
 			skip: notInstalled, brew: []string{"reinstall"}, typeFlag: true, refresh: true,
 		}, s.handleReinstallEvent)},
-		{'F', "Fetch (download only)", s.onSelection(selectionAction{
+		{'F', "Fetch (download only)", sel('F', selectionAction{
 			verb: "fetch", past: "fetched", doing: "Fetching", done: "Fetched",
 			brew: []string{"fetch"}, typeFlag: true, sizes: true, rescan: true,
 		}, s.handleFetchEvent)},
-		{'p', "Pin (exclude from Update all)", formulaAction("pin", "pin", "pinned", "Pinning", "Pinned")},
-		{'P', "Unpin", formulaAction("unpin", "unpin", "unpinned", "Unpinning", "Unpinned")},
-		{'l', "Link", formulaAction("link", "link", "linked", "Linking", "Linked")},
-		{'L', "Unlink", formulaAction("unlink", "unlink", "unlinked", "Unlinking", "Unlinked")},
-		{'s', "Start service", service("start", "start", "started", "Starting", "Started")},
-		{'S', "Stop service", service("stop", "stop", "stopped", "Stopping", "Stopped")},
-		{'T', "Restart service", service("restart", "restart", "restarted", "Restarting", "Restarted")},
-		{'v', "Vulnerability scan", s.onSelection(selectionAction{
+		{'p', "Pin (exclude from Update all)", formulaAction('p', "pin", "pin", "pinned", "Pinning", "Pinned", unless(pinned, "already pinned"))},
+		{'P', "Unpin", formulaAction('P', "unpin", "unpin", "unpinned", "Unpinning", "Unpinned", unless(not(pinned), "not pinned"))},
+		{'l', "Link", formulaAction('l', "link", "link", "linked", "Linking", "Linked", unless(linked, "already linked"))},
+		{'L', "Unlink", formulaAction('L', "unlink", "unlink", "unlinked", "Unlinking", "Unlinked", unless(not(linked), "not linked"))},
+		{'s', "Start service", service('s', "start", "start", "started", "Starting", "Started")},
+		{'S', "Stop service", service('S', "stop", "stop", "stopped", "Stopping", "Stopped")},
+		{'T', "Restart service", service('T', "restart", "restart", "restarted", "Restarting", "Restarted")},
+		{'v', "Vulnerability scan", sel('v', selectionAction{
 			verb: "scan", past: "scanned", doing: "Scanning", done: "Scanned",
 			skip: func(p *models.Package) string {
 				if p.Type != models.PackageTypeFormula {
@@ -98,10 +134,16 @@ func (s *InputService) actionMenuItems() []menuItem {
 			},
 			run: s.scanVulns,
 		}, s.handleVulnScanEvent)},
+		{'c', "Clean up downloads and old versions", sel('c', cleanup, func() {
+			if p := s.selectedBrewPackage("brew cleanup"); p != nil {
+				s.confirmSelection(cleanup, []models.Package{*p})
+			}
+		})},
 		{'e', "Export to a Brewfile: the selection, or all installed", s.handleExportEvent},
 		// Global actions: they ignore the selection.
 		menuSeparator,
 		{'U', "Update all outdated", s.handleUpdateAllPackagesEvent},
+		{'C', "Clean up all: brew cleanup, or every download", s.handleCleanupAllEvent},
 		{'f', "Refresh now: brew update and the package lists", s.handleRefreshNowEvent},
 		{'w', "Caught up on New: hide what is new so far", s.handleCaughtUpEvent},
 		{'W', "Forget the caught-up mark", s.handleForgetCaughtUpEvent},
@@ -109,7 +151,7 @@ func (s *InputService) actionMenuItems() []menuItem {
 	// Actions that run brew on packages wait for the one running to finish:
 	// two at once fight over Homebrew's locks and share the Log.
 	for i, item := range items {
-		if strings.ContainsRune("iurIFpPlLsSTvU", item.key) {
+		if strings.ContainsRune("iurIFpPlLsSTvcUC", item.key) {
 			action := item.action
 			items[i].action = func() {
 				if !s.busy() {
@@ -118,7 +160,53 @@ func (s *InputService) actionMenuItems() []menuItem {
 			}
 		}
 	}
-	return items
+	checks['U'] = func() string {
+		for _, p := range *s.appService.packages {
+			if p.Outdated && p.LocallyInstalled {
+				return ""
+			}
+		}
+		return "nothing outdated"
+	}
+	checks['W'] = func() string {
+		if defaultNewTracker.caughtUp().IsZero() {
+			return "no mark set"
+		}
+		return ""
+	}
+	return items, checks
+}
+
+// selectionCheck says why a does not apply: to the package under the
+// cursor when nothing is selected, or to any of the selected packages.
+// When some selected packages apply, the action runs and offers to
+// unselect the rest.
+func (s *InputService) selectionCheck(a selectionAction) func() string {
+	return func() string {
+		if s.appService.selection.len() == 0 {
+			p := s.selectedPackage()
+			if p == nil {
+				return "no package"
+			}
+			return a.reason(p)
+		}
+		common := ""
+		for i, p := range s.appService.selectedPackages() {
+			r := a.reason(&p)
+			if r == "" {
+				return ""
+			}
+			if i == 0 {
+				common = r
+			} else if r != common {
+				common = "not for any selected"
+			}
+		}
+		if common != "not for any selected" {
+			common = "all selected: " + common
+		}
+		return common
+	}
 }
 
 // busy reports whether a command bbrew started is still running, and if so
@@ -135,7 +223,8 @@ func (s *InputService) busy() bool {
 // actionMenuHelp lists the a menu for the help screen.
 func (s *InputService) actionMenuHelp() components.HelpSection {
 	section := components.HelpSection{Title: "ACTIONS MENU (a, then...)"}
-	for _, item := range s.actionMenuItems() {
+	items, _ := s.actionMenuItems()
+	for _, item := range items {
 		if item.isSeparator() {
 			continue
 		}
@@ -150,7 +239,8 @@ func (s *InputService) handleActionMenuEvent() {
 	if n := s.appService.selection.len(); n > 0 {
 		title = fmt.Sprintf(" Actions: %d selected ", n)
 	}
-	s.showMenu(title, s.actionMenuItems())
+	items, checks := s.actionMenuItems()
+	s.showMenuChecked(title, items, checks)
 }
 
 // handleRefreshNowEvent runs a refresh in the background.

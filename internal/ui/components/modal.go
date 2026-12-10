@@ -89,6 +89,20 @@ func (m *Modal) BuildDanger(text, label string, confirmFunc func(), cancelFunc f
 	return dangerModal{Modal: m.view, m: m}
 }
 
+// BuildChoice is a modal with one button per label; done gets the index
+// of the button pressed, or -1 for Esc. The last label should be the one
+// that does nothing, like Cancel.
+func (m *Modal) BuildChoice(text string, labels []string, done func(index int)) *tview.Modal {
+	m.view.SetButtonActivatedStyle(m.activated)
+	m.view.ClearButtons()
+	padded := make([]string, len(labels))
+	for i, l := range labels {
+		padded[i] = "  " + l + "  "
+	}
+	m.view.SetText(text).AddButtons(padded).SetDoneFunc(func(i int, _ string) { done(i) })
+	return m.view
+}
+
 // BuildNotice is a modal with only a Cancel button, for when there is
 // nothing to confirm. Cancel and Esc both call closeFunc.
 func (m *Modal) BuildNotice(text string, closeFunc func()) *tview.Modal {

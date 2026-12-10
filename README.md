@@ -210,7 +210,12 @@ reinstall and fetch run one `brew` command for the formulae and one for the
 casks; services and vulnerability scans go one package at a time. Packages
 an action does not apply to (casks for pin or link, packages that are not
 installed for remove) are listed, with the offer to unselect them and go on.
-The selection is cleared when the action succeeds. One brew command runs at
+The selection is cleared when the action succeeds. Actions that do not
+apply are dimmed, with the reason: Install when the package is installed,
+Update when it is up to date, Pin when it is pinned, Update all when nothing
+is outdated, and so on. With a selection, an action is dimmed only when it
+applies to none of the selected packages. Choosing a dimmed action shows
+the reason and runs nothing. One brew command runs at
 a time: while one is running, the others say so and wait for you to try
 again. While Homebrew downloads, the status line shows how much has arrived,
 e.g. "Fetching 0-ad... 405M".
@@ -226,8 +231,10 @@ e.g. "Fetching 0-ad... 405M".
 | `al` / `aL` | Link / unlink a formula |
 | `as` / `aS` / `aT` | Start / stop / restart a formula's service (`brew services`) |
 | `av` | Vulnerability scan |
+| `ac` | Clean up: `brew cleanup --prune=all` for the selected packages, which removes all their downloads (the current version's too) and old versions of installed formulae; the confirmation says how much that frees |
 | `ae` | Export to a Brewfile (`~/Brewfile`, see Settings): the selected installed packages, or all installed |
 | `aU` | Update all outdated |
+| `aC` | Clean up all: choose `brew cleanup` (old versions, and downloads that are out of date or older than `HOMEBREW_CLEANUP_MAX_AGE_DAYS`, 120 by default) or Every download (`brew cleanup --prune=all`) |
 | `af` | Refresh now: `brew update` and the package lists (see `refresh` in Settings) |
 | `aw` | Caught up on New: from now on, New shows only packages that arrive later (asks first) |
 | `aW` | Forget the caught-up mark: New goes back to `window_days` and `since_last_visit` |

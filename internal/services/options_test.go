@@ -46,7 +46,14 @@ func readScreen(app *tview.Application, screen tcell.SimulationScreen) string {
 // waitFor polls the screen until it contains want.
 func waitFor(t *testing.T, app *tview.Application, screen tcell.SimulationScreen, want string) string {
 	t.Helper()
-	deadline := time.Now().Add(3 * time.Second)
+	return waitForWithin(t, app, screen, want, 3*time.Second)
+}
+
+// waitForWithin is waitFor with its own time limit, e.g. for a status
+// message queued behind another (each stays components.MessageMinDuration).
+func waitForWithin(t *testing.T, app *tview.Application, screen tcell.SimulationScreen, want string, limit time.Duration) string {
+	t.Helper()
+	deadline := time.Now().Add(limit)
 	for {
 		text := readScreen(app, screen)
 		if strings.Contains(text, want) || time.Now().After(deadline) {

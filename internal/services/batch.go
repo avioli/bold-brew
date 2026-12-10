@@ -69,6 +69,9 @@ type selectionAction struct {
 	sizes bool
 	// rescan measures disk usage again afterwards.
 	rescan bool
+	// freed adds the disk space to be freed (downloads, old versions) to
+	// the confirmation.
+	freed bool
 	// release warns about versions published within recent_hours.
 	release bool
 	// refresh reloads package data afterwards.
@@ -202,6 +205,11 @@ func (s *InputService) confirmSelection(a selectionAction, pkgs []models.Package
 	question := fmt.Sprintf("%s %s?\n\n%s",
 		strings.ToUpper(a.verb[:1])+a.verb[1:], plural(len(pkgs), "package", "packages"), nameList(pkgs))
 	run := func() { s.executeSelection(a, pkgs) }
+	if a.freed {
+		if line := s.freedLine(pkgs); line != "" {
+			question += "\n\n" + line
+		}
+	}
 	if a.sizes {
 		s.withReleaseInfo(pkgs, "Checking download sizes...", func() {
 			if line := s.downloadSizeLine(pkgs); line != "" {
