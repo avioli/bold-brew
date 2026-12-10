@@ -70,13 +70,13 @@ type dangerModal struct {
 func (d dangerModal) Draw(screen tcell.Screen) {
 	style := d.m.activated
 	var form *tview.Form
-	d.Modal.Focus(func(p tview.Primitive) { form, _ = p.(*tview.Form) })
+	d.Focus(func(p tview.Primitive) { form, _ = p.(*tview.Form) })
 	if form != nil {
 		if _, button := form.GetFocusedItemIndex(); button <= 0 {
 			style = tcell.StyleDefault.Background(d.m.theme.ErrorColor).Foreground(tcell.ColorBlack).Bold(true)
 		}
 	}
-	d.Modal.SetButtonActivatedStyle(style)
+	d.SetButtonActivatedStyle(style)
 	d.Modal.Draw(screen)
 }
 
