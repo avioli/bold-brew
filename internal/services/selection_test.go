@@ -241,6 +241,9 @@ func TestSelectionRemoveRunsOneCallPerType(t *testing.T) {
 	screen.InjectKey(tcell.KeyRune, 'r', tcell.ModNone)
 	waitFor(t, s.app, screen, "Remove 3 packages?")
 	waitFor(t, s.app, screen, "Uninstall") // the danger button, not Confirm
+	if bg := cellBackground(s, screen, "Uninstall"); bg != s.theme.ErrorColor {
+		t.Errorf("focused Uninstall background = %v, want the error colour %v", bg, s.theme.ErrorColor)
+	}
 	screen.InjectKey(tcell.KeyEnter, 0, tcell.ModNone)
 	waitCalls(t, calls, "uninstall_--formula_alpha_beta uninstall_--cask_gamma")
 	waitCleared(t, s)
@@ -307,4 +310,28 @@ func waitCleared(t *testing.T, s *AppService) {
 	done := make(chan struct{}) // let the clearing update finish
 	s.app.QueueUpdate(func() { close(done) })
 	<-done
+}
+
+// cellBackground returns the background colour of the first cell of text
+// on the screen.
+func cellBackground(s *AppService, screen tcell.SimulationScreen, text string) tcell.Color {
+	var bg tcell.Color
+	done := make(chan struct{})
+	s.app.QueueUpdateDraw(func() {})
+	s.app.QueueUpdate(func() {
+		defer close(done)
+		cells, width, _ := screen.GetContents()
+		txt := screenText(screen)
+		b := strings.Index(txt, text)
+		if b < 0 {
+			return
+		}
+		// cells count runes, and screenText ends each line with a newline
+		i := len([]rune(txt[:b])) - strings.Count(txt[:b], "\n")
+		if i < len(cells) && width > 0 {
+			_, bg, _ = cells[i].Style.Decompose()
+		}
+	})
+	<-done
+	return bg
 }

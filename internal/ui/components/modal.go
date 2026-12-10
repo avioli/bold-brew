@@ -8,8 +8,9 @@ import (
 )
 
 type Modal struct {
-	view  *tview.Modal
-	theme *theme.Theme
+	view      *tview.Modal
+	theme     *theme.Theme
+	activated tcell.Style // the focused button's usual style
 }
 
 func NewModal(theme *theme.Theme) *Modal {
@@ -28,8 +29,9 @@ func NewModal(theme *theme.Theme) *Modal {
 		SetButtonActivatedStyle(activatedStyle)
 
 	return &Modal{
-		view:  modal,
-		theme: theme,
+		view:      modal,
+		theme:     theme,
+		activated: activatedStyle,
 	}
 }
 
@@ -38,6 +40,7 @@ func (m *Modal) View() *tview.Modal {
 }
 
 func (m *Modal) Build(text string, confirmFunc func(), cancelFunc func()) *tview.Modal {
+	m.view.SetButtonActivatedStyle(m.activated) // after a BuildDanger
 	m.view.ClearButtons()
 	m.view.
 		SetText(text).
@@ -55,25 +58,41 @@ func (m *Modal) Build(text string, confirmFunc func(), cancelFunc func()) *tview
 	return m.view
 }
 
+// dangerModal draws its modal with the focused button in the error colour
+// while the first (confirm) button has focus. tview's Form gives every
+// button the form's style on each draw, so that is the only way to colour
+// one button: switch the style before drawing.
+type dangerModal struct {
+	*tview.Modal
+	m *Modal
+}
+
+func (d dangerModal) Draw(screen tcell.Screen) {
+	style := d.m.activated
+	var form *tview.Form
+	d.Modal.Focus(func(p tview.Primitive) { form, _ = p.(*tview.Form) })
+	if form != nil {
+		if _, button := form.GetFocusedItemIndex(); button <= 0 {
+			style = tcell.StyleDefault.Background(d.m.theme.ErrorColor).Foreground(tcell.ColorBlack).Bold(true)
+		}
+	}
+	d.Modal.SetButtonActivatedStyle(style)
+	d.Modal.Draw(screen)
+}
+
 // BuildDanger is Build for an action that is hard to undo: the confirm
-// button is labelled label (e.g. "Uninstall") and shown in the error colour.
-func (m *Modal) BuildDanger(text, label string, confirmFunc func(), cancelFunc func()) *tview.Modal {
+// button is labelled label (e.g. "Uninstall") and shown in the error colour
+// while it has focus.
+func (m *Modal) BuildDanger(text, label string, confirmFunc func(), cancelFunc func()) tview.Primitive {
 	m.Build(text, confirmFunc, cancelFunc)
 	m.view.ClearButtons().AddButtons([]string{"  " + label + "  ", "  Cancel  "})
-	// The modal hands its form to Focus; that is the only way to a button.
-	var form *tview.Form
-	m.view.Focus(func(p tview.Primitive) { form, _ = p.(*tview.Form) })
-	if form != nil && form.GetButtonCount() > 0 {
-		form.GetButton(0).
-			SetStyle(tcell.StyleDefault.Background(m.theme.ButtonBgColor).Foreground(m.theme.ErrorColor).Bold(true)).
-			SetActivatedStyle(tcell.StyleDefault.Background(m.theme.ErrorColor).Foreground(tcell.ColorBlack).Bold(true))
-	}
-	return m.view
+	return dangerModal{Modal: m.view, m: m}
 }
 
 // BuildNotice is a modal with only a Cancel button, for when there is
 // nothing to confirm. Cancel and Esc both call closeFunc.
 func (m *Modal) BuildNotice(text string, closeFunc func()) *tview.Modal {
+	m.view.SetButtonActivatedStyle(m.activated)
 	m.view.ClearButtons()
 	m.view.
 		SetText(text).
