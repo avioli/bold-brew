@@ -249,7 +249,7 @@ func (s *InputService) handleRefreshNowEvent() {
 		s.layout.GetNotifier().ShowWarning("A refresh is already running")
 		return
 	}
-	go s.appService.refreshAll()
+	go s.appService.refreshAll(true)
 }
 
 // handleCaughtUpEvent sets the caught-up mark to now, after confirmation:
@@ -348,7 +348,7 @@ func (s *InputService) brewAction(spec brewActionSpec) {
 		}
 		if err == nil && spec.rescan {
 			logCachePaths([]models.Package{*pkg}, s.outputWriter())
-			s.appService.startDiskScan()
+			s.appService.startScanSome([]models.Package{*pkg})
 		}
 	}()
 }

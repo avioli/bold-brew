@@ -56,6 +56,61 @@ func (s *AppService) startDiskScan() {
 	}()
 }
 
+// startScanSome measures the download cache and pkgs again in the
+// background (see DiskUsageService.ScanSome), then redraws. Nothing to
+// measure: nothing done.
+func (s *AppService) startScanSome(pkgs []models.Package) {
+	if !config.Get().Startup.DiskScan || len(pkgs) == 0 {
+		return
+	}
+	go func() {
+		s.diskUsage.ScanSome(pkgs)
+		s.app.QueueUpdateDraw(func() {
+			s.search(s.layout.GetSearch().Field().GetText(), false)
+			s.refreshDetails()
+		})
+	}()
+}
+
+// installedFingerprints records, by usageKey, what is installed of each
+// package: "" when nothing, otherwise its installed versions.
+func installedFingerprints(pkgs []models.Package) map[string]string {
+	fp := make(map[string]string, len(pkgs))
+	for i := range pkgs {
+		p := &pkgs[i]
+		if !p.LocallyInstalled {
+			continue
+		}
+		v := "installed"
+		switch {
+		case p.Formula != nil:
+			var vs []string
+			for _, in := range p.Formula.Installed {
+				vs = append(vs, in.Version)
+			}
+			v = strings.Join(vs, ",")
+		case p.Cask != nil && p.Cask.Installed != nil:
+			v = *p.Cask.Installed
+		}
+		fp[usageKey(p.Type, p.Name)] = v
+	}
+	return fp
+}
+
+// changedPackages returns the packages of after whose installed state
+// differs from the fingerprints before: installed, removed, updated.
+func changedPackages(before map[string]string, after []models.Package) []models.Package {
+	now := installedFingerprints(after)
+	var changed []models.Package
+	for i := range after {
+		k := usageKey(after[i].Type, after[i].Name)
+		if before[k] != now[k] {
+			changed = append(changed, after[i])
+		}
+	}
+	return changed
+}
+
 // diskRefreshInterval is how often the table redraws while a disk scan runs.
 const diskRefreshInterval = 400 * time.Millisecond
 

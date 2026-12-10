@@ -46,6 +46,7 @@ type AppService struct {
 
 	mu               sync.RWMutex // Protects packages, filteredPackages, brewfilePackages, activeFilter
 	refreshing       atomic.Bool  // a refreshAll is running
+	rescanAll        atomic.Bool  // the next refreshResults measures all disk usage
 	packages         *[]models.Package
 	filteredPackages *[]models.Package
 	activeFilter     PackageFilter
@@ -176,8 +177,9 @@ func (s *AppService) Boot() (err error) {
 
 // refreshAll runs a refresh: `brew update`, then the package lists and
 // installed state again, and records it when it worked. Only one runs at a
-// time; it returns false when one was already running.
-func (s *AppService) refreshAll() bool {
+// time; it returns false when one was already running. rescanAll measures
+// all disk usage afterwards, not only what changed.
+func (s *AppService) refreshAll(rescanAll bool) bool {
 	if !s.refreshing.CompareAndSwap(false, true) {
 		return false
 	}
@@ -187,6 +189,9 @@ func (s *AppService) refreshAll() bool {
 	})
 	updateErr := s.brewService.UpdateHomebrew()
 	// Reload even if brew update failed: the lists come from formulae.brew.sh.
+	if rescanAll {
+		s.rescanAll.Store(true)
+	}
 	err := s.refreshResults(FreshAll)
 	s.app.QueueUpdateDraw(func() {
 		n := s.layout.GetNotifier()
@@ -320,7 +325,7 @@ func (s *AppService) BuildApp() {
 		policy := resolveRefresh(cfg.Startup, os.Getenv)
 		last, now := lastRefresh(), time.Now()
 		if policy.due(last, now) {
-			s.refreshAll()
+			s.refreshAll(false) // the scan at start measures everything already
 			return
 		}
 		s.forceRefreshResults()

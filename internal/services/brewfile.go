@@ -15,7 +15,7 @@
 //  2. BuildApp() → goroutine:
 //     a) installBrewfileTapsAtStartup()
 //     Installs any missing taps from the Brewfile.
-//     b) refreshAll() → refreshResults(FreshAll), when due
+//     b) refreshAll(false) → refreshResults(FreshAll), when due
 //     Refreshes Homebrew data and reloads packages.
 //
 //  3. forceRefreshResults() → fetchTapPackages() + loadBrewfilePackages()

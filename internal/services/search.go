@@ -128,6 +128,10 @@ func (s *AppService) applyFilter(sourceList *[]models.Package) *[]models.Package
 	return filteredSource
 }
 
+// fullScanAfter is how many changed packages make a reload measure
+// everything rather than just them.
+const fullScanAfter = 50
+
 // forceRefreshResults reads installed state again (package lists come from
 // the cache) and updates the results in the UI.
 func (s *AppService) forceRefreshResults() {
@@ -142,6 +146,7 @@ func (s *AppService) refreshResults(f Freshness) error {
 
 	// If in Brewfile mode, load tap packages and verify installed status
 	s.mu.Lock()
+	before := installedFingerprints(*s.packages)
 	s.packages = newPackages
 
 	if s.IsBrewfileMode() {
@@ -161,9 +166,14 @@ func (s *AppService) refreshResults(f Freshness) error {
 		}
 		*s.filteredPackages = *s.packages
 	}
+	changed := changedPackages(before, *s.packages)
 	s.mu.Unlock()
 	s.resetDependencyIndex()
-	s.startDiskScan()
+	if s.rescanAll.Swap(false) || len(changed) > fullScanAfter {
+		s.startDiskScan() // af, or much changed (a first start): everything
+	} else {
+		s.startScanSome(changed) // only what an action or Homebrew changed
+	}
 	s.requestReleaseDates()
 
 	s.app.QueueUpdateDraw(func() {

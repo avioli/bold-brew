@@ -211,3 +211,61 @@ func TestDiskTotalsMessage(t *testing.T) {
 		}
 	}
 }
+
+func TestDiskUsageScanSome(t *testing.T) {
+	root := t.TempDir()
+	dirs := brewDirs{
+		Cache:    filepath.Join(root, "cache"),
+		Cellar:   filepath.Join(root, "Cellar"),
+		Caskroom: filepath.Join(root, "Caskroom"),
+	}
+	big := strings.Repeat("x", 64*1024)
+	writeFile(t, filepath.Join(dirs.Cellar, "foo/1.0/bin/foo"), big)
+	writeFile(t, filepath.Join(dirs.Cellar, "baz/1.0/bin/baz"), big)
+	_ = os.MkdirAll(filepath.Join(dirs.Cache, "Cask"), 0o755)
+
+	formula := func(name string) models.Package {
+		return models.Package{Name: name, Type: models.PackageTypeFormula, LocallyInstalled: true,
+			Formula: &models.Formula{Name: name, LinkedKeg: "1.0"}}
+	}
+	s := NewDiskUsageService()
+	s.homeDir = filepath.Join(root, "home")
+	s.fullDiskAccess = func() bool { return false }
+	s.getDirs = func() brewDirs { return dirs }
+	s.flatpaks = nil
+	foo, baz := formula("foo"), formula("baz")
+	s.Scan([]models.Package{foo, baz}, nil)
+	before, _ := s.Totals()
+
+	// A cask is fetched and foo gets a second version; baz is untouched.
+	writeFile(t, filepath.Join(dirs.Cache, "downloads/ccc--qux.dmg"), big)
+	if err := os.Symlink("../downloads/ccc--qux.dmg", filepath.Join(dirs.Cache, "Cask/qux--2.0.dmg")); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(dirs.Cellar, "foo/2.0/bin/foo"), big)
+	foo.Formula.LinkedKeg = "2.0"
+	qux := models.Package{Name: "qux", Type: models.PackageTypeCask}
+	bazBefore := s.Get(models.PackageTypeFormula, "baz")
+	s.ScanSome([]models.Package{foo, qux})
+
+	if u := s.Get(models.PackageTypeCask, "qux"); u == nil || u.Cache == 0 {
+		t.Fatalf("qux download not measured: %+v", u)
+	}
+	if u := s.Get(models.PackageTypeFormula, "foo"); u == nil || u.Old == 0 {
+		t.Fatalf("foo old version not measured: %+v", u)
+	}
+	if u := s.Get(models.PackageTypeFormula, "baz"); u == nil || u.Installed != bazBefore.Installed {
+		t.Fatalf("baz changed: %+v", u)
+	}
+	after, _ := s.Totals()
+	if after.Formulae <= before.Formulae || after.Cache <= before.Cache {
+		t.Errorf("totals not updated: %+v -> %+v", before, after)
+	}
+
+	// Cleaned up: the download goes, and qux with it.
+	_ = os.Remove(filepath.Join(dirs.Cache, "Cask/qux--2.0.dmg"))
+	s.ScanSome([]models.Package{qux})
+	if u := s.Get(models.PackageTypeCask, "qux"); u != nil {
+		t.Errorf("qux still listed: %+v", u)
+	}
+}

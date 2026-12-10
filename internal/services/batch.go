@@ -342,7 +342,7 @@ func (s *InputService) executeSelection(a selectionAction, pkgs []models.Package
 		}
 		if a.rescan {
 			logCachePaths(pkgs, out)
-			s.appService.startDiskScan()
+			s.appService.startScanSome(pkgs)
 		}
 	}()
 }

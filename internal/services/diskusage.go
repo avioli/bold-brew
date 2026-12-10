@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"bbrew/internal/models"
 )
@@ -29,6 +30,13 @@ type DiskUsageService struct {
 	getDirs        func() brewDirs
 	flatpaks       func() []models.FlatpakInstall // installed Flatpaks; nil skips them
 	scanLock       sync.Mutex                     // one scan at a time
+	partialLock    sync.Mutex                     // one ScanSome at a time
+
+	// Set by ScanSome, so that a full scan that started earlier does not put
+	// back older figures: when the last ScanSome ran, and the packages it
+	// measured (by usageKey, with when).
+	lastPartial time.Time
+	partialAt   map[string]time.Time
 }
 
 func NewDiskUsageService() *DiskUsageService {
@@ -81,6 +89,7 @@ func (s *DiskUsageService) Scan(pkgs []models.Package, progress func()) bool {
 		return false
 	}
 
+	started := time.Now()
 	dirs := s.getDirs()
 	usage := map[string]*models.DiskUsage{}
 	get := func(t models.PackageType, name string) *models.DiskUsage {
@@ -102,6 +111,20 @@ func (s *DiskUsageService) Scan(pkgs []models.Package, progress func()) bool {
 		totals.Cache = newSizer().size(dirs.Cache)
 		totals.CacheOther = max(totals.Cache-attributed, 0)
 		totals.Unreadable += cz.unreadable
+	}
+
+	// Packages that are not installed only have downloads, which are
+	// measured now: show them without waiting for the installed ones.
+	installed := map[string]bool{}
+	for i := range pkgs {
+		if pkgs[i].LocallyInstalled {
+			installed[usageKey(pkgs[i].Type, pkgs[i].Name)] = true
+		}
+	}
+	for k, u := range usage {
+		if !installed[k] && !s.publishFull(gen, started, k, u) {
+			return false
+		}
 	}
 
 	// Installed files. One sizer for all of them, so a file hard linked
@@ -130,7 +153,7 @@ func (s *DiskUsageService) Scan(pkgs []models.Package, progress func()) bool {
 		default:
 			continue
 		}
-		if !s.publish(gen, usageKey(p.Type, p.Name), u) {
+		if !s.publishFull(gen, started, usageKey(p.Type, p.Name), u) {
 			return false
 		}
 		if progress != nil {
@@ -147,9 +170,129 @@ func (s *DiskUsageService) Scan(pkgs []models.Package, progress func()) bool {
 	if s.gen != gen {
 		return false
 	}
+	// A ScanSome since this scan started measured some things later: keep
+	// its figures (its downloads for every package, and the packages it
+	// measured).
+	if s.lastPartial.After(started) {
+		for k, u := range usage {
+			if cur := s.usage[k]; cur != nil {
+				u.Cache, u.CachePaths = cur.Cache, cur.CachePaths
+			} else {
+				u.Cache, u.CachePaths = 0, nil
+			}
+		}
+		for k, at := range s.partialAt {
+			if at.After(started) && s.usage[k] != nil {
+				usage[k] = s.usage[k]
+			}
+		}
+		totals.Cache, totals.CacheOther = s.totals.Cache, s.totals.CacheOther
+	}
 	// The complete map also drops packages that are gone since the last scan.
 	s.usage, s.totals, s.scanned = usage, totals, true
 	return true
+}
+
+// publishFull is publish for a full scan that started at started: it keeps
+// what a later ScanSome measured.
+func (s *DiskUsageService) publishFull(gen int, started time.Time, key string, u *models.DiskUsage) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.gen != gen {
+		return false
+	}
+	if s.partialAt[key].After(started) {
+		return true
+	}
+	s.usage[key] = u
+	return true
+}
+
+// ScanSome measures the download cache again and the given packages' files,
+// and updates their figures and the totals: after an action changed a few
+// packages (fetch, cleanup, install...), instead of a full Scan. Other
+// packages keep their installed figures. It blocks; it is quick, as it only
+// walks the cache and pkgs.
+func (s *DiskUsageService) ScanSome(pkgs []models.Package) {
+	s.partialLock.Lock()
+	defer s.partialLock.Unlock()
+	dirs := s.getDirs()
+
+	cacheUsage := map[string]*models.DiskUsage{}
+	getCache := func(t models.PackageType, name string) *models.DiskUsage {
+		k := usageKey(t, name)
+		if cacheUsage[k] == nil {
+			cacheUsage[k] = &models.DiskUsage{}
+		}
+		return cacheUsage[k]
+	}
+	var cacheTotal, cacheOther int64
+	if dirs.Cache != "" {
+		attributed := s.measureCache(newSizer(), dirs.Cache, getCache)
+		cacheTotal = newSizer().size(dirs.Cache)
+		cacheOther = max(cacheTotal-attributed, 0)
+	}
+
+	measured := map[string]*models.DiskUsage{}
+	z := newSizer()
+	for i := range pkgs {
+		p := &pkgs[i]
+		u := &models.DiskUsage{}
+		switch {
+		case !p.LocallyInstalled:
+		case p.Type == models.PackageTypeFormula && p.Formula != nil:
+			s.measureFormula(z, dirs, p.Formula, u)
+		case p.Type == models.PackageTypeCask && p.Cask != nil:
+			s.measureCask(z, dirs, p.Cask, u)
+		default:
+			continue // Flatpaks and App Store apps: no files of ours to walk
+		}
+		measured[usageKey(p.Type, p.Name)] = u
+	}
+
+	now := time.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.partialAt == nil {
+		s.partialAt = map[string]time.Time{}
+	}
+	next := make(map[string]*models.DiskUsage, len(s.usage)+len(cacheUsage))
+	for k, u := range s.usage {
+		cp := *u // readers may hold the old one
+		cp.Cache, cp.CachePaths = 0, nil
+		next[k] = &cp
+	}
+	for k, u := range measured {
+		old := next[k]
+		if old == nil {
+			old = &models.DiskUsage{}
+		}
+		if strings.HasPrefix(k, string(models.PackageTypeCask)+":") {
+			s.totals.Casks += u.Installed - old.Installed
+			s.totals.AppData += u.AppData - old.AppData
+		} else {
+			s.totals.Formulae += u.Installed - old.Installed
+			s.totals.Old += u.Old - old.Old
+		}
+		next[k] = u
+		s.partialAt[k] = now
+	}
+	for k, c := range cacheUsage {
+		u := next[k]
+		if u == nil {
+			u = &models.DiskUsage{}
+			next[k] = u
+		}
+		u.Cache, u.CachePaths = c.Cache, c.CachePaths
+	}
+	for k, u := range next {
+		if u.Installed == 0 && u.Cache == 0 && u.AppData == 0 && len(u.InstalledPaths) == 0 && u.Runtime == "" {
+			delete(next, k) // nothing left, e.g. downloads cleaned up
+		}
+	}
+	s.usage = next
+	s.totals.Cache, s.totals.CacheOther = cacheTotal, cacheOther
+	s.lastPartial = now
 }
 
 // measureFlatpaks records every installed Flatpak app (installed or listed
