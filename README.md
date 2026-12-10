@@ -273,7 +273,8 @@ log = true
 log_height = 5
 
 [startup]
-refresh = "homebrew"         # brew update + package lists: homebrew | off | hours
+refresh = "homebrew"         # brew update + package lists: homebrew | hours | off
+refresh_hours = 24           # with refresh = "hours"; 0 refreshes at every start
 check_bbrew_update = true    # look for a newer bbrew
 disk_scan = true             # measure disk usage (Size column, details)
 
@@ -299,9 +300,9 @@ since_last_visit = true      # also everything since bbrew last started, if long
 
 With `refresh = "homebrew"`, bbrew refreshes as often as Homebrew updates
 itself: every `HOMEBREW_AUTO_UPDATE_SECS` seconds (24 hours by default), and
-never automatically when `HOMEBREW_NO_AUTO_UPDATE` is set. A number of hours
-sets the interval yourself, `0` refreshes at every start, and `off` only when
-you press `af`. Installed packages are read again at every start whatever the
+never automatically when `HOMEBREW_NO_AUTO_UPDATE` is set. With `"hours"`,
+`refresh_hours` sets the interval yourself (`0` refreshes at every start),
+and `"off"` refreshes only when you press `af`. Installed packages are read again at every start whatever the
 setting. Until a refresh runs, versions of packages you have not installed
 can be out of date; the status line says how old the lists are. Downloads
 that have not changed on formulae.brew.sh are skipped.

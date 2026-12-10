@@ -53,9 +53,12 @@ type View struct {
 // Startup holds the background work done at start.
 type Startup struct {
 	// Refresh is how often `brew update` and the package list downloads
-	// run: "homebrew" (Homebrew's own auto-update interval), "off" (only
-	// on request), or a number of hours (0: every start). See RefreshOff.
+	// run at start: RefreshHomebrew (Homebrew's own auto-update interval),
+	// RefreshOff (only on request) or RefreshEvery (RefreshHours).
 	Refresh string `toml:"refresh"`
+	// RefreshHours is the interval for RefreshEvery; 0 refreshes at every
+	// start.
+	RefreshHours int `toml:"refresh_hours"`
 	// BrewUpdate is the old setting Refresh replaced: false becomes "off"
 	// when Refresh is not set. Dropped on save.
 	BrewUpdate       *bool `toml:"brew_update,omitempty"`
@@ -118,7 +121,7 @@ func Default() Config {
 			Sort: SortModes[0], Filter: StatusFilters[0], Kind: KindFilters[0],
 			HideOtherOS: true, Borders: true, Details: true, Log: true, LogHeight: 5,
 		},
-		Startup: Startup{Refresh: RefreshHomebrew, CheckBbrewUpdate: true, DiskScan: true},
+		Startup: Startup{Refresh: RefreshHomebrew, RefreshHours: 24, CheckBbrewUpdate: true, DiskScan: true},
 		ReleaseAge: ReleaseAge{
 			Mode: ReleaseAgeModes[0], Casks: true, RecentHours: 24, FreshHours: 1,
 		},
@@ -147,7 +150,7 @@ func (c *Config) Normalize() {
 		}
 	}
 	enum(&c.View.Sort, SortModes, d.View.Sort)
-	c.Startup.Refresh = normalizeRefresh(c.Startup.Refresh, c.Startup.BrewUpdate, d.Startup.Refresh)
+	c.Startup.Refresh, c.Startup.RefreshHours = normalizeRefresh(c.Startup, d.Startup.Refresh)
 	c.Startup.BrewUpdate = nil
 	c.View.Filter = normalizeFilter(c.View.Filter)
 	enum(&c.View.Kind, KindFilters, d.View.Kind)
@@ -163,31 +166,34 @@ func (c *Config) Normalize() {
 	}
 }
 
-// Refresh settings other than a number of hours.
+// startup.refresh values.
 const (
 	RefreshHomebrew = "homebrew"
 	RefreshOff      = "off"
+	RefreshEvery    = "hours"
 )
 
-// normalizeRefresh returns a valid startup.refresh value: homebrew, off, or
-// whole hours from 0 to MaxHours. An unset value takes the old brew_update
-// setting into account.
-func normalizeRefresh(v string, brewUpdate *bool, def string) string {
-	v = strings.ToLower(strings.TrimSpace(v))
-	switch {
-	case v == "" && brewUpdate != nil && !*brewUpdate:
-		return RefreshOff
-	case v == RefreshHomebrew, v == RefreshOff:
-		return v
-	}
-	if n, err := strconv.Atoi(v); err == nil {
-		return strconv.Itoa(min(max(n, 0), MaxHours))
-	}
-	return def
-}
+// RefreshModes are the startup.refresh values, in the order the options
+// panel cycles them.
+var RefreshModes = []string{RefreshHomebrew, RefreshEvery, RefreshOff}
 
-// NormalizeRefresh returns v as a valid startup.refresh value, or def.
-func NormalizeRefresh(v, def string) string { return normalizeRefresh(v, nil, def) }
+// normalizeRefresh returns valid startup.refresh and refresh_hours values.
+// An unset refresh takes the old brew_update setting into account, and a
+// number (an earlier form of the setting) becomes hours.
+func normalizeRefresh(s Startup, def string) (string, int) {
+	v := strings.ToLower(strings.TrimSpace(s.Refresh))
+	hours := min(max(s.RefreshHours, 0), MaxHours)
+	if n, err := strconv.Atoi(v); err == nil {
+		return RefreshEvery, min(max(n, 0), MaxHours)
+	}
+	switch {
+	case v == "" && s.BrewUpdate != nil && !*s.BrewUpdate:
+		return RefreshOff, hours
+	case slices.Contains(RefreshModes, v):
+		return v, hours
+	}
+	return def, hours
+}
 
 // normalizeFilter keeps the known words of a view.filter setting, in the
 // StatusFilters order and without repeats; nothing left gives "none".
@@ -287,7 +293,8 @@ const header = `# Bold Brew settings. Edit here or press o in bbrew.
 #                borders: b toggles them and saves the choice
 # [startup]      refresh: how often brew update and the package list downloads run at
 #                  start: homebrew (HOMEBREW_AUTO_UPDATE_SECS or its default, 24h;
-#                  off with HOMEBREW_NO_AUTO_UPDATE), off (only af), or hours (0: every start)
+#                  off with HOMEBREW_NO_AUTO_UPDATE), hours (refresh_hours; 0: every
+#                  start) or off (only af)
 # [release_age]  mode: selected (outdated + the selected package) | outdated | off
 #                casks: look up cask dates from the download's Last-Modified header
 #                recent_hours: flag versions younger than this and warn before upgrading

@@ -135,22 +135,27 @@ func optionFields() []optionField {
 		func(c config.Config) int { return c.View.LogHeight },
 		func(c *config.Config, v int) { c.View.LogHeight = v })
 
-	text(secStartup, "Refresh",
+	choice(secStartup, "Refresh", config.RefreshModes,
 		func(v string) string {
-			p := resolveRefresh(v, os.Getenv)
-			var what string
-			switch {
-			case p.off:
-				what = "Only when you press af (" + p.why + ")."
-			case p.interval == 0:
-				what = "At every start."
-			default:
-				what = "At start when the last one is " + ago(p.interval) + " old or more (" + p.why + ")."
+			intro := "brew update and the package list downloads, at start: "
+			if v == config.RefreshEvery {
+				return intro + "every so many hours, set below (0: every start)."
 			}
-			return "brew update and the package list downloads, at start: homebrew, off, or hours. " + what
+			p := resolveRefresh(config.Startup{Refresh: v}, os.Getenv)
+			if p.off {
+				return intro + "only when you press af (" + p.why + ")."
+			}
+			return intro + "as often as Homebrew updates itself, now every " + ago(p.interval) + " (" + p.why + ")."
 		},
 		func(c config.Config) string { return c.Startup.Refresh },
-		func(c *config.Config, v string) { c.Startup.Refresh = config.NormalizeRefresh(v, c.Startup.Refresh) })
+		func(c *config.Config, v string) { c.Startup.Refresh = v })
+	number(secStartup, "Refresh every, hours",
+		describe(fmt.Sprintf("Refresh at start when the last refresh is this many hours old, 0 to %d (0: every start).", config.MaxHours)),
+		func(c config.Config) int { return c.Startup.RefreshHours },
+		func(c *config.Config, v int) { c.Startup.RefreshHours = v })
+	refreshHours := fields[len(fields)-1].item
+	refreshHours.ShowIf, refreshHours.ShowIfValue = fields[len(fields)-2].item, config.RefreshEvery
+
 	toggle(secStartup, "Check for a bbrew update",
 		describe("Look for a newer bbrew at start and say so in the status line."),
 		func(c config.Config) bool { return c.Startup.CheckBbrewUpdate },

@@ -25,9 +25,16 @@ type OptionItem struct {
 	Choices  []string // OptionChoice values
 	Value    string
 	Describe func(value string) string // optional, at most about two lines
+	// ShowIf, when set, shows the item only while ShowIf.Value is
+	// ShowIfValue (e.g. hours only when refresh is "hours").
+	ShowIf      *OptionItem
+	ShowIfValue string
 
 	initial string
 }
+
+// Shown reports whether the item is in the list now.
+func (o *OptionItem) Shown() bool { return o.ShowIf == nil || o.ShowIf.Value == o.ShowIfValue }
 
 // Changed reports whether the value differs from when the view was built.
 func (o *OptionItem) Changed() bool { return o.Value != o.initial }
@@ -124,6 +131,9 @@ func (v *OptionsView) rows() []listRow {
 	var rows []listRow
 	section := "\x00"
 	for i, it := range v.items {
+		if !it.Shown() {
+			continue
+		}
 		if it.Section != section {
 			if i > 0 {
 				rows = append(rows, listRow{item: -1})
@@ -373,7 +383,28 @@ func (v *OptionsView) move(delta int) {
 	if len(v.items) == 0 {
 		return
 	}
-	v.selected = min(max(v.selected+delta, 0), len(v.items)-1)
+	var shown []int
+	pos := 0
+	for i, it := range v.items {
+		if it.Shown() {
+			if i <= v.selected {
+				pos = len(shown)
+			}
+			shown = append(shown, i)
+		}
+	}
+	if len(shown) > 0 {
+		v.selected = shown[min(max(pos+delta, 0), len(shown)-1)]
+	}
+}
+
+// moveToEnd selects the first (last false) or last shown item.
+func (v *OptionsView) moveToEnd(last bool) {
+	if last {
+		v.move(len(v.items))
+	} else {
+		v.move(-len(v.items))
+	}
 }
 
 // cycle changes a choice by delta, wrapping around.
@@ -499,9 +530,9 @@ func (v *OptionsView) handleBrowse(event *tcell.EventKey) {
 	case tcell.KeyDown, tcell.KeyCtrlN:
 		v.move(1)
 	case tcell.KeyHome:
-		v.selected = 0
+		v.moveToEnd(false)
 	case tcell.KeyEnd:
-		v.selected = len(v.items) - 1
+		v.moveToEnd(true)
 	case tcell.KeyPgUp, tcell.KeyCtrlU, tcell.KeyCtrlB:
 		v.move(-v.pageSize())
 	case tcell.KeyPgDn, tcell.KeyCtrlD, tcell.KeyCtrlF, tcell.KeyCtrlV:
@@ -529,9 +560,9 @@ func (v *OptionsView) handleBrowse(event *tcell.EventKey) {
 		case 'j':
 			v.move(1)
 		case 'g':
-			v.selected = 0
+			v.moveToEnd(false)
 		case 'G':
-			v.selected = len(v.items) - 1
+			v.moveToEnd(true)
 		case 'h':
 			v.cycle(-1)
 		case 'l', ' ':

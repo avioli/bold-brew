@@ -43,9 +43,9 @@ func homebrewAutoUpdateSecs(getenv func(string) string) (int, string) {
 	return 86400, "Homebrew's default"
 }
 
-// resolveRefresh works out the policy for a startup.refresh value.
-func resolveRefresh(setting string, getenv func(string) string) refreshPolicy {
-	switch setting {
+// resolveRefresh works out the policy for the startup.refresh settings.
+func resolveRefresh(st config.Startup, getenv func(string) string) refreshPolicy {
+	switch st.Refresh {
 	case config.RefreshOff:
 		return refreshPolicy{off: true, why: "refresh is off"}
 	case config.RefreshHomebrew:
@@ -55,8 +55,7 @@ func resolveRefresh(setting string, getenv func(string) string) refreshPolicy {
 		secs, why := homebrewAutoUpdateSecs(getenv)
 		return refreshPolicy{interval: time.Duration(secs) * time.Second, why: why}
 	}
-	hours, _ := strconv.Atoi(setting)
-	return refreshPolicy{interval: time.Duration(hours) * time.Hour, why: "the refresh setting"}
+	return refreshPolicy{interval: time.Duration(st.RefreshHours) * time.Hour, why: "refresh_hours"}
 }
 
 // due reports whether a refresh should run, given when the last one did

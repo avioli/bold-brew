@@ -317,7 +317,7 @@ func (s *AppService) BuildApp() {
 		}
 		// Then refresh everything when it is due (startup.refresh), or else
 		// read installed state again, which is local and quick.
-		policy := resolveRefresh(cfg.Startup.Refresh, os.Getenv)
+		policy := resolveRefresh(cfg.Startup, os.Getenv)
 		last, now := lastRefresh(), time.Now()
 		if policy.due(last, now) {
 			s.refreshAll()

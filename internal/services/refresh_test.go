@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -28,11 +29,15 @@ func TestResolveRefresh(t *testing.T) {
 		{"homebrew", map[string]string{"HOMEBREW_DEV_CMD_RUN": "1"}, false, time.Hour},
 		{"homebrew", map[string]string{"HOMEBREW_NO_AUTO_UPDATE": "1"}, true, 0},
 		{"off", nil, true, 0},
-		{"6", map[string]string{"HOMEBREW_NO_AUTO_UPDATE": "1"}, false, 6 * time.Hour},
-		{"0", nil, false, 0},
+		{"hours:6", map[string]string{"HOMEBREW_NO_AUTO_UPDATE": "1"}, false, 6 * time.Hour},
+		{"hours:0", nil, false, 0},
 	}
 	for _, tt := range tests {
-		p := resolveRefresh(tt.setting, env(tt.env))
+		st := config.Startup{Refresh: tt.setting}
+		if mode, hours, ok := strings.Cut(tt.setting, ":"); ok {
+			st.Refresh, st.RefreshHours = mode, map[string]int{"6": 6, "0": 0}[hours]
+		}
+		p := resolveRefresh(st, env(tt.env))
 		if p.off != tt.off || (!p.off && p.interval != tt.every) {
 			t.Errorf("%s %v: got off=%v every=%v", tt.setting, tt.env, p.off, p.interval)
 		}
@@ -97,9 +102,17 @@ func TestRefreshSettingCarriesOldBrewUpdate(t *testing.T) {
 	if err != nil || c.Startup.Refresh != config.RefreshOff {
 		t.Fatalf("refresh = %q, %v", c.Startup.Refresh, err)
 	}
-	for v, want := range map[string]string{"12": "12", " Off ": "off", "x": "homebrew", "-3": "0"} {
-		if got := config.NormalizeRefresh(v, "homebrew"); got != want {
-			t.Errorf("NormalizeRefresh(%q) = %q, want %q", v, got, want)
-		}
+	// An earlier form of the setting: refresh = "12" means every 12 hours.
+	if err := os.WriteFile(path, []byte("[startup]\nrefresh = \"12\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := config.Load(path); c.Startup.Refresh != config.RefreshEvery || c.Startup.RefreshHours != 12 {
+		t.Errorf("numeric refresh: %q, %d", c.Startup.Refresh, c.Startup.RefreshHours)
+	}
+	if err := os.WriteFile(path, []byte("[startup]\nrefresh = \"homebrw\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := config.Load(path); c.Startup.Refresh != config.RefreshHomebrew {
+		t.Errorf("a typo falls back to the default: %q", c.Startup.Refresh)
 	}
 }

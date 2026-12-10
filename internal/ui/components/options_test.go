@@ -94,3 +94,22 @@ func TestWrapLines(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+func TestOptionsShowIf(t *testing.T) {
+	mode := &OptionItem{Section: "S", Label: "Refresh", Kind: OptionChoice, Choices: []string{"homebrew", "hours", "off"}, Value: "homebrew"}
+	hours := &OptionItem{Section: "S", Label: "Hours", Kind: OptionNumber, Value: "24", ShowIf: mode, ShowIfValue: "hours"}
+	last := &OptionItem{Section: "S", Label: "Last", Kind: OptionChoice, Choices: []string{"no", "yes"}, Value: "no"}
+	v := NewOptionsView([]*OptionItem{mode, hours, last})
+	if n := len(v.rows()); n != 3 { // header + two shown items
+		t.Fatalf("rows with hours hidden: %d", n)
+	}
+	v.move(1)
+	if v.Selected() != last {
+		t.Fatalf("j should skip the hidden item, got %s", v.Selected().Label)
+	}
+	mode.Value = "hours"
+	v.move(-1)
+	if v.Selected() != hours {
+		t.Fatalf("k should reach the shown item, got %s", v.Selected().Label)
+	}
+}
