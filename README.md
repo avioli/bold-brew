@@ -287,9 +287,6 @@ export_path = "~/Brewfile"   # where `ae` writes the Brewfile
 [vulns]
 min_severity = "any"         # any | low | medium | high | critical
 
-[cache]
-api_ttl_hours = 24           # reuse the downloaded formula and cask lists
-
 [new]                        # what the New filter shows
 window_days = 7              # packages first seen within this many days
 since_last_visit = true      # also everything since bbrew last started, if longer

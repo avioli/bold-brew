@@ -18,7 +18,6 @@ const (
 	secReleaseAge = "Release age"
 	secActions    = "Actions"
 	secVulns      = "Vulns"
-	secCache      = "Cache"
 	secNew        = "New packages"
 )
 
@@ -213,11 +212,6 @@ func optionFields() []optionField {
 		},
 		func(c config.Config) string { return c.Vulns.MinSeverity },
 		func(c *config.Config, v string) { c.Vulns.MinSeverity = v })
-
-	number(secCache, "API lists, hours",
-		describe("How long the downloaded formula and cask lists are reused before fetching them again."),
-		func(c config.Config) int { return c.Cache.APITTLHours },
-		func(c *config.Config, v int) { c.Cache.APITTLHours = v })
 
 	number(secNew, "Window, days",
 		describe(fmt.Sprintf("Packages bbrew first saw within this many days count as new, 0 to %d.", config.MaxDays)),

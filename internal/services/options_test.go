@@ -147,13 +147,13 @@ func TestOptionsPanel(t *testing.T) {
 		t.Error(err)
 	}
 
-	// Edit the export path: G jumps to the end, k up to it (past the vulns,
-	// cache and new packages items), Enter edits,
+	// Edit the export path: G jumps to the end, k up to it (past the vulns
+	// and new packages items), Enter edits,
 	// j types, Enter keeps; then Esc cancels the panel without saving.
 	key(tcell.KeyRune, 'o')
 	waitFor(t, s.app, screen, "Ctrl+S save, Esc cancel")
 	key(tcell.KeyRune, 'G')
-	for range 4 {
+	for range 3 {
 		key(tcell.KeyRune, 'k')
 	}
 	waitFor(t, s.app, screen, "▸ Export Brewfile to")

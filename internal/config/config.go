@@ -85,11 +85,6 @@ type Vulns struct {
 	MinSeverity string `toml:"min_severity"` // see Severities
 }
 
-// Cache controls bbrew's own cache.
-type Cache struct {
-	APITTLHours int `toml:"api_ttl_hours"` // how long the downloaded formula/cask lists are reused
-}
-
 // New controls which packages the "New" filter shows.
 type New struct {
 	// WindowDays: packages bbrew first saw within this many days are new.
@@ -106,7 +101,6 @@ type Config struct {
 	ReleaseAge ReleaseAge `toml:"release_age"`
 	Actions    Actions    `toml:"actions"`
 	Vulns      Vulns      `toml:"vulns"`
-	Cache      Cache      `toml:"cache"`
 	New        New        `toml:"new"`
 }
 
@@ -123,7 +117,6 @@ func Default() Config {
 		},
 		Actions: Actions{Confirm: true, ExportPath: "~/Brewfile"},
 		Vulns:   Vulns{MinSeverity: Severities[0]},
-		Cache:   Cache{APITTLHours: 24},
 		New:     New{WindowDays: 7, SinceLastVisit: true},
 	}
 }
@@ -155,10 +148,6 @@ func (c *Config) Normalize() {
 	c.View.LogHeight = min(max(c.View.LogHeight, MinLogHeight), MaxLogHeight)
 	c.ReleaseAge.RecentHours = min(max(c.ReleaseAge.RecentHours, 0), MaxHours)
 	c.ReleaseAge.FreshHours = min(max(c.ReleaseAge.FreshHours, 0), c.ReleaseAge.RecentHours)
-	if c.Cache.APITTLHours < 1 {
-		c.Cache.APITTLHours = d.Cache.APITTLHours
-	}
-	c.Cache.APITTLHours = min(c.Cache.APITTLHours, MaxHours)
 	c.New.WindowDays = min(max(c.New.WindowDays, 0), MaxDays)
 	if strings.TrimSpace(c.Actions.ExportPath) == "" {
 		c.Actions.ExportPath = d.Actions.ExportPath
@@ -192,9 +181,6 @@ func (r ReleaseAge) FreshWindow() time.Duration { return time.Duration(r.FreshHo
 
 // Window is WindowDays as a duration.
 func (n New) Window() time.Duration { return time.Duration(n.WindowDays) * 24 * time.Hour }
-
-// APITTL is APITTLHours as a duration.
-func (c Cache) APITTL() time.Duration { return time.Duration(c.APITTLHours) * time.Hour }
 
 // ExpandedExportPath is ExportPath with a leading ~ replaced by the home
 // directory.
@@ -268,7 +254,6 @@ const header = `# Bold Brew settings. Edit here or press o in bbrew.
 # [actions]      confirm: ask before install/update/remove/reinstall
 #                greedy: Update all also upgrades casks that update themselves
 # [vulns]        min_severity: any|low|medium|high|critical
-# [cache]        api_ttl_hours: reuse the downloaded formula/cask lists this long
 # [new]          window_days: packages first seen within this many days are new
 #                since_last_visit: also everything since bbrew was last started, if longer
 
