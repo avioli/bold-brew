@@ -1,6 +1,7 @@
 package services
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -37,6 +38,24 @@ type DiskUsageService struct {
 	// measured (by usageKey, with when).
 	lastPartial time.Time
 	partialAt   map[string]time.Time
+
+	// racks remembers each formula's measured versions (its rack in the
+	// Cellar), in memory only, filled by the first scan: an installed
+	// version never changes, so while the rack's versions are the same
+	// folders, later scans reuse the figures instead of walking them.
+	racksMu sync.Mutex
+	racks   map[string]rackMemo
+}
+
+// rackMemo is a formula's measured versions and what they were measured
+// from: each version folder's name, inode and modification time, and the
+// current version.
+type rackMemo struct {
+	sig        string
+	installed  int64
+	old        int64
+	paths      []models.SizedPath
+	unreadable int
 }
 
 func NewDiskUsageService() *DiskUsageService {
@@ -368,6 +387,7 @@ func (s *DiskUsageService) measureFormula(z *sizer, dirs brewDirs, f *models.For
 	if dirs.Cellar == "" {
 		return
 	}
+	before := z.unreadable
 	rack := filepath.Join(dirs.Cellar, f.Name)
 	entries, err := os.ReadDir(rack)
 	if err != nil {
@@ -380,12 +400,38 @@ func (s *DiskUsageService) measureFormula(z *sizer, dirs brewDirs, f *models.For
 	if current == "" && len(f.Installed) > 0 {
 		current = f.Installed[len(f.Installed)-1].Version
 	}
+	sig := rackSignature(rack, entries, current)
+	s.racksMu.Lock()
+	memo, ok := s.racks[rack]
+	s.racksMu.Unlock()
+	if ok && sig != "" && memo.sig == sig {
+		u.Installed += memo.installed
+		u.Old += memo.old
+		u.InstalledPaths = append(u.InstalledPaths, memo.paths...)
+		u.Unreadable += memo.unreadable
+		return
+	}
+	startInstalled, startOld, startPaths := u.Installed, u.Old, len(u.InstalledPaths)
+	defer func() {
+		if sig == "" {
+			return
+		}
+		s.racksMu.Lock()
+		defer s.racksMu.Unlock()
+		if s.racks == nil {
+			s.racks = map[string]rackMemo{}
+		}
+		s.racks[rack] = rackMemo{
+			sig: sig, installed: u.Installed - startInstalled, old: u.Old - startOld,
+			paths:      append([]models.SizedPath(nil), u.InstalledPaths[startPaths:]...),
+			unreadable: z.unreadable - before,
+		}
+	}()
 	// Measure the current keg first, so files hard linked between versions
 	// count towards it rather than towards an old one.
 	sort.SliceStable(entries, func(i, j int) bool {
 		return entries[i].Name() == current && entries[j].Name() != current
 	})
-	before := z.unreadable
 	for _, e := range entries {
 		if !e.IsDir() {
 			continue
@@ -595,6 +641,29 @@ func (s *DiskUsageService) measureCache(z *sizer, cache string, get func(models.
 	scan(cache, models.PackageTypeFormula)
 	scan(filepath.Join(cache, "Cask"), models.PackageTypeCask)
 	return total
+}
+
+// rackSignature identifies a rack's version folders as they are now: name,
+// inode and modification time of each, and the current version. "" when
+// one cannot be read (then nothing is remembered).
+func rackSignature(rack string, entries []os.DirEntry, current string) string {
+	var sb strings.Builder
+	sb.WriteString(current)
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		info, err := os.Lstat(filepath.Join(rack, e.Name()))
+		if err != nil {
+			return ""
+		}
+		var ino uint64
+		if st, ok := info.Sys().(*syscall.Stat_t); ok {
+			ino = st.Ino
+		}
+		fmt.Fprintf(&sb, "|%s:%d:%d", e.Name(), ino, info.ModTime().UnixNano())
+	}
+	return sb.String()
 }
 
 // sizer adds up allocated sizes like du: symlinks are not followed and a

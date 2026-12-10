@@ -269,3 +269,34 @@ func TestDiskUsageScanSome(t *testing.T) {
 		t.Errorf("qux still listed: %+v", u)
 	}
 }
+
+func TestDiskUsageRackMemo(t *testing.T) {
+	root := t.TempDir()
+	dirs := brewDirs{Cellar: filepath.Join(root, "Cellar")}
+	big := strings.Repeat("x", 64*1024)
+	writeFile(t, filepath.Join(dirs.Cellar, "foo/1.0/bin/foo"), big)
+	s := NewDiskUsageService()
+	s.getDirs = func() brewDirs { return dirs }
+	s.flatpaks = nil
+	foo := models.Package{Name: "foo", Type: models.PackageTypeFormula, LocallyInstalled: true,
+		Formula: &models.Formula{Name: "foo", LinkedKeg: "1.0"}}
+	s.Scan([]models.Package{foo}, nil)
+	first := s.Get(models.PackageTypeFormula, "foo").Installed
+
+	// A file added inside the version folder is not noticed: versions do
+	// not change once installed, so the remembered size is used.
+	writeFile(t, filepath.Join(dirs.Cellar, "foo/1.0/bin/extra/x"), big)
+	s.Scan([]models.Package{foo}, nil)
+	if got := s.Get(models.PackageTypeFormula, "foo").Installed; got != first {
+		t.Fatalf("remembered size not used: %d, want %d", got, first)
+	}
+
+	// An upgrade adds a version folder: the formula is measured again.
+	writeFile(t, filepath.Join(dirs.Cellar, "foo/2.0/bin/foo"), big)
+	foo.Formula.LinkedKeg = "2.0"
+	s.Scan([]models.Package{foo}, nil)
+	u := s.Get(models.PackageTypeFormula, "foo")
+	if u.Installed <= first || u.Old <= int64(len(big)) {
+		t.Fatalf("not measured again: %+v", u)
+	}
+}
