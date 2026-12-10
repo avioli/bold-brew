@@ -58,7 +58,7 @@ Bold Brew is the **official Terminal UI** for managing Homebrew in [**Project Bl
 Manage **Homebrew formulae**, **casks**, **Flatpak**, and **Mac App Store** apps from one interface. Select packages with `Space` or the select menu (`v`) to act on many at once. The actions menu (`a`) installs, updates, removes, reinstalls, fetches, pins, links, and starts or stops services, with confirmation dialogs and output streamed to the Log panel.
 
 ### Discovery and Filtering
-Fast search across 15,000+ packages. The filter picker (`f`) stacks installed, outdated, leaves, new (packages added to Homebrew in the last 7 days or since you last opened bbrew, whichever is longer; tagged `[NEW]`; once you open one with `gh`, `gs` or `gf` it shows as `[SEEN]` under the New filter, until a newer version arrives) deprecated/disabled, and other OS (packages that only install on another operating system; they are hidden unless installed while `hide_other_os` is on), so outdated + leaves shows just the outdated packages you installed yourself; add formulae or casks on top, and the panel title follows along ("Outdated Cask Leaves"). Jump to a package's dependencies (`gd`) or to what depends on it (`gu`). Sort by name, download popularity, rank, or disk size. See type indicators `[F]` `[C]` `[M]` at a glance.
+Fast search across 15,000+ packages. The filter picker (`f`) stacks installed, outdated, leaves, new (packages added to Homebrew in the last 7 days or since you last opened bbrew, whichever is longer; tagged `[NEW]`; once you open one with `gh`, `gs` or `gf` it shows as `[SEEN]` under the New filter, until a newer version arrives; once you have looked through them, `aw` marks you caught up, so New shows only what arrives later and the panel title says "New ... since 8 Dec", and `aW` forgets the mark), deprecated/disabled, and other OS (packages that only install on another operating system; they are hidden unless installed while `hide_other_os` is on), so outdated + leaves shows just the outdated packages you installed yourself; add formulae or casks on top, and the panel title follows along ("Outdated Cask Leaves"). Jump to a package's dependencies (`gd`) or to what depends on it (`gu`). Sort by name, download popularity, rank, or disk size. See type indicators `[F]` `[C]` `[M]` at a glance.
 
 ### Details at a Glance
 The Details panel shows much of what `brew info` does, without running it: caveats, license, tap, pinned and keg-only status, install date, runtime, build and optional dependencies, installed packages that require it, conflicts, and aliases. The go menu (`g`) opens a package's homepage, source, or GitHub definition, or shows `brew info`, `log`, `livecheck`, or `cat` in the Log.
@@ -202,8 +202,9 @@ them. The panel title shows how many are selected.
 
 ### Actions Menu (`a`)
 
-With packages selected (`Space`, `v`), every action but Update all works on
-the selection, and the menu title shows how many. Install, update, remove,
+With packages selected (`Space`, `v`), the actions above the separator work
+on the selection, and the menu title shows how many; those below it ignore
+the selection. Install, update, remove,
 reinstall and fetch run one `brew` command for the formulae and one for the
 casks; services and vulnerability scans go one package at a time. Packages
 an action does not apply to (casks for pin or link, packages that are not
@@ -216,13 +217,15 @@ The selection is cleared when the action succeeds.
 | `au` | Update selected |
 | `ar` | Remove selected |
 | `aI` | Reinstall selected |
-| `aU` | Update all outdated (ignores the selection) |
 | `aF` | Fetch (download without installing) |
 | `ap` / `aP` | Pin / unpin a formula (pinned formulae are skipped by Update all) |
 | `al` / `aL` | Link / unlink a formula |
 | `as` / `aS` / `aT` | Start / stop / restart a formula's service (`brew services`) |
 | `av` | Vulnerability scan |
 | `ae` | Export to a Brewfile (`~/Brewfile`, see Settings): the selected installed packages, or all installed |
+| `aU` | Update all outdated |
+| `aw` | Caught up on New: from now on, New shows only packages that arrive later (asks first) |
+| `aW` | Forget the caught-up mark: New goes back to `window_days` and `since_last_visit` |
 
 ### Brewfile Mode
 
@@ -291,6 +294,9 @@ api_ttl_hours = 24           # reuse the downloaded formula and cask lists
 window_days = 7              # packages first seen within this many days
 since_last_visit = true      # also everything since bbrew last started, if longer
 ```
+
+`aw` overrides both `[new]` settings until `aW` clears it. The mark is kept
+with the New record in `new-packages.json`, not in `config.toml`.
 
 ---
 

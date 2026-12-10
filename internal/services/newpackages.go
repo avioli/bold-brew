@@ -37,6 +37,9 @@ type newState struct {
 	// seenKey, with the version then current. A newer version is new again.
 	// Marks are dropped once the package is no longer new.
 	Seen map[string]string `json:"seen,omitempty"`
+	// CaughtUp, when set (unix seconds), replaces the cutoff: only packages
+	// first seen after it are new. Set and cleared by aw and aW.
+	CaughtUp int64 `json:"caught_up,omitempty"`
 }
 
 // seenKey identifies a package in newState.Seen.
@@ -50,7 +53,10 @@ type newTracker struct {
 	path      string // empty: new-packages.json in config.Dir()
 	once      sync.Once
 	prevVisit time.Time // the visit before this run; zero if none
-	now       func() time.Time
+	// caught caches the caught-up mark once read (caughtKnown).
+	caught      time.Time
+	caughtKnown bool
+	now         func() time.Time
 }
 
 var defaultNewTracker = &newTracker{now: time.Now}
@@ -105,6 +111,10 @@ func (t *newTracker) newPackageNames(cacheDir string, cfg config.New) (formulae,
 	cutoff := now.Add(-cfg.Window())
 	if cfg.SinceLastVisit && !t.prevVisit.IsZero() && t.prevVisit.Before(cutoff) {
 		cutoff = t.prevVisit
+	}
+	t.cacheCaughtUp(s)
+	if !t.caught.IsZero() {
+		cutoff = t.caught
 	}
 
 	if cacheDir == "" {
@@ -178,6 +188,37 @@ func (t *newTracker) markSeen(pkgs []models.Package) {
 	for i := range pkgs {
 		s.Seen[seenKey(&pkgs[i])] = pkgs[i].Version
 	}
+	t.save(s)
+}
+
+// caughtUp returns the caught-up mark, or the zero time when none is set.
+func (t *newTracker) caughtUp() time.Time {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if !t.caughtKnown {
+		t.cacheCaughtUp(t.load())
+	}
+	return t.caught
+}
+
+// cacheCaughtUp keeps the mark from s in memory. The caller holds t.mu.
+func (t *newTracker) cacheCaughtUp(s newState) {
+	t.caught, t.caughtKnown = time.Time{}, true
+	if s.CaughtUp > 0 {
+		t.caught = time.Unix(s.CaughtUp, 0)
+	}
+}
+
+// setCaughtUp sets the caught-up mark to now when on, or clears it.
+func (t *newTracker) setCaughtUp(on bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	s := t.load()
+	s.CaughtUp = 0
+	if on {
+		s.CaughtUp = t.now().Unix()
+	}
+	t.cacheCaughtUp(s)
 	t.save(s)
 }
 

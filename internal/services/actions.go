@@ -8,9 +8,9 @@ import (
 	"bbrew/internal/ui/components"
 )
 
-// actionMenuItems returns the entries of the a (actions) menu. Except for
-// Update all, they act on the selected packages when there are any, and
-// otherwise on the package under the cursor.
+// actionMenuItems returns the entries of the a (actions) menu. Those above
+// the separator act on the selected packages when there are any, and
+// otherwise on the package under the cursor; those below ignore the selection.
 func (s *InputService) actionMenuItems() []menuItem {
 	brewSimple := func(command, doing, done string, formulaOnly bool) brewActionSpec {
 		return brewActionSpec{command: command, doing: doing, done: done,
@@ -76,7 +76,6 @@ func (s *InputService) actionMenuItems() []menuItem {
 			verb: "reinstall", past: "reinstalled", doing: "Reinstalling", done: "Reinstalled",
 			skip: notInstalled, brew: []string{"reinstall"}, typeFlag: true, refresh: true,
 		}, s.handleReinstallEvent)},
-		{'U', "Update all outdated (ignores the selection)", s.handleUpdateAllPackagesEvent},
 		{'F', "Fetch (download only)", s.onSelection(selectionAction{
 			verb: "fetch", past: "fetched", doing: "Fetching", done: "Fetched",
 			brew: []string{"fetch"}, typeFlag: true,
@@ -99,6 +98,11 @@ func (s *InputService) actionMenuItems() []menuItem {
 			run: s.scanVulns,
 		}, s.handleVulnScanEvent)},
 		{'e', "Export to a Brewfile: the selection, or all installed", s.handleExportEvent},
+		// Global actions: they ignore the selection.
+		menuSeparator,
+		{'U', "Update all outdated", s.handleUpdateAllPackagesEvent},
+		{'w', "Caught up on New: hide what is new so far", s.handleCaughtUpEvent},
+		{'W', "Forget the caught-up mark", s.handleForgetCaughtUpEvent},
 	}
 }
 
@@ -106,6 +110,9 @@ func (s *InputService) actionMenuItems() []menuItem {
 func (s *InputService) actionMenuHelp() components.HelpSection {
 	section := components.HelpSection{Title: "ACTIONS MENU (a, then...)"}
 	for _, item := range s.actionMenuItems() {
+		if item.isSeparator() {
+			continue
+		}
 		section.Keys = append(section.Keys, components.HelpKey{Keys: "a" + string(item.key), Description: item.label})
 	}
 	return section
@@ -118,6 +125,48 @@ func (s *InputService) handleActionMenuEvent() {
 		title = fmt.Sprintf(" Actions: %d selected ", n)
 	}
 	s.showMenu(title, s.actionMenuItems())
+}
+
+// handleCaughtUpEvent sets the caught-up mark to now, after confirmation:
+// the New filter then shows only packages that arrive later.
+func (s *InputService) handleCaughtUpEvent() {
+	n := 0
+	for _, p := range *s.appService.packages {
+		if p.New {
+			n++
+		}
+	}
+	if n == 0 {
+		s.setCaughtUp(true, "Caught up: nothing is new right now")
+		return
+	}
+	text := fmt.Sprintf("Hide the %d new packages from New?\n\nOnly packages that arrive from now on will show. aW brings back the usual window.", n)
+	s.confirmAction(text, func() {
+		s.closeModal()
+		s.setCaughtUp(true, fmt.Sprintf("Caught up: %d packages no longer new", n))
+	})
+}
+
+// handleForgetCaughtUpEvent clears the caught-up mark, so New uses
+// new.window_days and new.since_last_visit again.
+func (s *InputService) handleForgetCaughtUpEvent() {
+	if defaultNewTracker.caughtUp().IsZero() {
+		s.layout.GetNotifier().ShowWarning("No caught-up mark is set")
+		return
+	}
+	s.setCaughtUp(false, "Caught-up mark cleared: New uses the usual window")
+}
+
+// setCaughtUp sets or clears the mark, then reloads the package list.
+func (s *InputService) setCaughtUp(on bool, done string) {
+	defaultNewTracker.setCaughtUp(on)
+	go func() {
+		s.appService.forceRefreshResults()
+		s.appService.app.QueueUpdateDraw(func() {
+			s.updateFilterUI()
+			s.layout.GetNotifier().ShowSuccess(done)
+		})
+	}()
 }
 
 // brewActionSpec describes a simple brew command run on the selected package.

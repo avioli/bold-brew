@@ -543,7 +543,13 @@ func (s *InputService) updateFilterUI() {
 		label = "All"
 	}
 	s.layout.GetSearch().Field().SetLabel(tview.Escape("Search (" + label + "): "))
-	s.layout.SetPackagesTitle(s.appService.activeFilter.Title())
+	title := s.appService.activeFilter.Title()
+	if s.appService.activeFilter.Has(StatusNew) {
+		if t := defaultNewTracker.caughtUp(); !t.IsZero() {
+			title += " since " + t.Format("2 Jan")
+		}
+	}
+	s.layout.SetPackagesTitle(title)
 }
 
 // handleFilterPickerEvent shows a picker to stack status filters

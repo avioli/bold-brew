@@ -21,6 +21,11 @@ type menuItem struct {
 	action func()
 }
 
+// menuSeparator is a line between groups of menu items; it cannot be chosen.
+var menuSeparator = menuItem{}
+
+func (m menuItem) isSeparator() bool { return m.key == 0 }
+
 // goMenuItems returns the entries of the g menu. They act on the selected
 // package (except "go to top").
 func (s *InputService) goMenuItems(prevFocus tview.Primitive) []menuItem {
@@ -132,6 +137,9 @@ func (s *InputService) showMenu(title string, items []menuItem) {
 		keys[i] = item.key
 	}
 	run := func(i int) {
+		if items[i].isSeparator() {
+			return
+		}
 		s.closeOverlay()
 		items[i].action()
 	}
@@ -139,10 +147,34 @@ func (s *InputService) showMenu(title string, items []menuItem) {
 
 	width := tview.TaggedStringWidth(title) + 4
 	for i, item := range items {
+		if item.isSeparator() {
+			list.AddItem("", "", 0, nil)
+			continue
+		}
 		text := s.menuLabel(item.key, item.label)
 		list.AddItem(text, "", 0, func() { run(i) })
 		width = max(width, tview.TaggedStringWidth(text)+6) // border, padding, margin
 	}
+	for i, item := range items {
+		if item.isSeparator() {
+			list.SetItemText(i, strings.Repeat("─", width-4), "")
+		}
+	}
+	// Step over separators in the direction of travel.
+	last := 0
+	list.SetChangedFunc(func(i int, _, _ string, _ rune) {
+		if items[i].isSeparator() {
+			if i > last {
+				i++
+			} else {
+				i--
+			}
+			last = (i + len(items)) % len(items)
+			list.SetCurrentItem(last)
+			return
+		}
+		last = i
+	})
 
 	s.showOverlay("menu", list, width)
 }

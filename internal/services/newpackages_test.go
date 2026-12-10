@@ -155,3 +155,38 @@ func TestSeenMarksKeptWithoutNameList(t *testing.T) {
 		t.Fatal("marks must survive a run that could not read the name lists")
 	}
 }
+
+func TestCaughtUpReplacesCutoff(t *testing.T) {
+	cache, state := t.TempDir(), filepath.Join(t.TempDir(), "s.json")
+	t0 := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	names := filepath.Join(cache, "api/formula_names.txt")
+	writeFile(t, names, "a\n")
+	run(t, state, cache, t0, defNew)
+	writeFile(t, names, "a\nb\n")
+	run(t, state, cache, t0.Add(time.Hour), defNew) // b first seen
+
+	tr := &newTracker{path: state, now: func() time.Time { return t0.Add(2 * time.Hour) }}
+	tr.setCaughtUp(true)
+	if got := tr.caughtUp(); !got.Equal(t0.Add(2 * time.Hour)) {
+		t.Fatalf("caughtUp = %v", got)
+	}
+
+	writeFile(t, names, "a\nb\nc\n")
+	f, _ := run(t, state, cache, t0.Add(3*time.Hour), defNew) // c first seen
+	if want := map[string]bool{"c": true}; !reflect.DeepEqual(f, want) {
+		t.Errorf("after caught up: %v, want %v", f, want)
+	}
+	// The mark also reaches back past the window, like since_last_visit.
+	if f, _ := run(t, state, cache, t0.Add(30*24*time.Hour), defNew); !f["c"] {
+		t.Errorf("c should be new until the next catch-up: %v", f)
+	}
+
+	tr.setCaughtUp(false)
+	if !tr.caughtUp().IsZero() {
+		t.Fatal("mark should be cleared")
+	}
+	f, _ = run(t, state, cache, t0.Add(3*time.Hour), defNew)
+	if !f["b"] || !f["c"] {
+		t.Errorf("after clearing, the window applies again: %v", f)
+	}
+}
