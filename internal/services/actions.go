@@ -257,9 +257,33 @@ func (s *InputService) brewAction(spec brewActionSpec) {
 			s.appService.forceRefreshResults()
 		}
 		if err == nil && spec.rescan {
+			logCachePaths([]models.Package{*pkg}, s.outputWriter())
 			s.appService.startDiskScan()
 		}
 	}()
+}
+
+// logCachePaths writes where Homebrew keeps the downloads of pkgs to w,
+// as `brew --cache` reports them (one call for formulae, one for casks).
+func logCachePaths(pkgs []models.Package, w io.Writer) {
+	byFlag := map[string][]string{}
+	for _, p := range pkgs {
+		if isBrewPackage(&p) {
+			byFlag[brewTypeFlag(&p)] = append(byFlag[brewTypeFlag(&p)], p.Name)
+		}
+	}
+	var paths []string
+	for _, flag := range []string{"--formula", "--cask"} {
+		if names := byFlag[flag]; len(names) > 0 {
+			out, err := brewCommand(append([]string{"--cache", flag}, names...)...).Output() // #nosec G204
+			if text := strings.TrimSpace(string(out)); err == nil && text != "" {
+				paths = append(paths, strings.Split(text, "\n")...) // one a line; paths may hold spaces
+			}
+		}
+	}
+	if len(paths) > 0 {
+		_, _ = fmt.Fprintf(w, "\nDownloaded to:\n  %s\n", strings.Join(paths, "\n  "))
+	}
 }
 
 // handleFetchEvent downloads the package under the cursor, after
