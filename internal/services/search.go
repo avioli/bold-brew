@@ -128,10 +128,16 @@ func (s *AppService) applyFilter(sourceList *[]models.Package) *[]models.Package
 	return filteredSource
 }
 
-// forceRefreshResults forces a refresh of the Homebrew formulae and cask data and updates the results in the UI.
+// forceRefreshResults reads installed state again (package lists come from
+// the cache) and updates the results in the UI.
 func (s *AppService) forceRefreshResults() {
-	// Force refresh all data to get up-to-date versions and installed status
-	_ = s.dataProvider.SetupData(true)
+	_ = s.refreshResults(FreshInstalled)
+}
+
+// refreshResults reloads the package data as f says and updates the results
+// in the UI. On error the data loaded before stays.
+func (s *AppService) refreshResults(f Freshness) error {
+	err := s.dataProvider.SetupData(f)
 	newPackages := s.dataProvider.GetPackages()
 
 	// If in Brewfile mode, load tap packages and verify installed status
@@ -163,6 +169,7 @@ func (s *AppService) forceRefreshResults() {
 	s.app.QueueUpdateDraw(func() {
 		s.search(s.layout.GetSearch().Field().GetText(), false)
 	})
+	return err
 }
 
 // setResults updates the results table with the provided data and optionally scrolls to the top.

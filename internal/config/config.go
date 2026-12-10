@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -51,9 +52,15 @@ type View struct {
 
 // Startup holds the background work done at start.
 type Startup struct {
-	BrewUpdate       bool `toml:"brew_update"`        // run `brew update`
-	CheckBbrewUpdate bool `toml:"check_bbrew_update"` // look for a newer bbrew
-	DiskScan         bool `toml:"disk_scan"`          // measure disk usage
+	// Refresh is how often `brew update` and the package list downloads
+	// run: "homebrew" (Homebrew's own auto-update interval), "off" (only
+	// on request), or a number of hours (0: every start). See RefreshOff.
+	Refresh string `toml:"refresh"`
+	// BrewUpdate is the old setting Refresh replaced: false becomes "off"
+	// when Refresh is not set. Dropped on save.
+	BrewUpdate       *bool `toml:"brew_update,omitempty"`
+	CheckBbrewUpdate bool  `toml:"check_bbrew_update"` // look for a newer bbrew
+	DiskScan         bool  `toml:"disk_scan"`          // measure disk usage
 }
 
 // ReleaseAge controls the warnings about versions published very recently.
@@ -111,7 +118,7 @@ func Default() Config {
 			Sort: SortModes[0], Filter: StatusFilters[0], Kind: KindFilters[0],
 			HideOtherOS: true, Borders: true, Details: true, Log: true, LogHeight: 5,
 		},
-		Startup: Startup{BrewUpdate: true, CheckBbrewUpdate: true, DiskScan: true},
+		Startup: Startup{Refresh: RefreshHomebrew, CheckBbrewUpdate: true, DiskScan: true},
 		ReleaseAge: ReleaseAge{
 			Mode: ReleaseAgeModes[0], Casks: true, RecentHours: 24, FreshHours: 1,
 		},
@@ -140,6 +147,8 @@ func (c *Config) Normalize() {
 		}
 	}
 	enum(&c.View.Sort, SortModes, d.View.Sort)
+	c.Startup.Refresh = normalizeRefresh(c.Startup.Refresh, c.Startup.BrewUpdate, d.Startup.Refresh)
+	c.Startup.BrewUpdate = nil
 	c.View.Filter = normalizeFilter(c.View.Filter)
 	enum(&c.View.Kind, KindFilters, d.View.Kind)
 	enum(&c.ReleaseAge.Mode, ReleaseAgeModes, d.ReleaseAge.Mode)
@@ -153,6 +162,32 @@ func (c *Config) Normalize() {
 		c.Actions.ExportPath = d.Actions.ExportPath
 	}
 }
+
+// Refresh settings other than a number of hours.
+const (
+	RefreshHomebrew = "homebrew"
+	RefreshOff      = "off"
+)
+
+// normalizeRefresh returns a valid startup.refresh value: homebrew, off, or
+// whole hours from 0 to MaxHours. An unset value takes the old brew_update
+// setting into account.
+func normalizeRefresh(v string, brewUpdate *bool, def string) string {
+	v = strings.ToLower(strings.TrimSpace(v))
+	switch {
+	case v == "" && brewUpdate != nil && !*brewUpdate:
+		return RefreshOff
+	case v == RefreshHomebrew, v == RefreshOff:
+		return v
+	}
+	if n, err := strconv.Atoi(v); err == nil {
+		return strconv.Itoa(min(max(n, 0), MaxHours))
+	}
+	return def
+}
+
+// NormalizeRefresh returns v as a valid startup.refresh value, or def.
+func NormalizeRefresh(v, def string) string { return normalizeRefresh(v, nil, def) }
 
 // normalizeFilter keeps the known words of a view.filter setting, in the
 // StatusFilters order and without repeats; nothing left gives "none".
@@ -228,8 +263,12 @@ func Load(path string) (Config, error) {
 	if err != nil {
 		return c, err
 	}
-	if _, err := toml.Decode(string(data), &c); err != nil {
+	md, err := toml.Decode(string(data), &c)
+	if err != nil {
 		return Default(), fmt.Errorf("%s: %w", path, err)
+	}
+	if !md.IsDefined("startup", "refresh") {
+		c.Startup.Refresh = "" // let an old brew_update decide
 	}
 	c.Normalize()
 	return c, nil
@@ -246,6 +285,9 @@ const header = `# Bold Brew settings. Edit here or press o in bbrew.
 #                remember_filter: save filter and kind whenever the filter picker changes them
 #                hide_other_os: hide packages only for another OS (macOS-only casks on Linux)
 #                borders: b toggles them and saves the choice
+# [startup]      refresh: how often brew update and the package list downloads run at
+#                  start: homebrew (HOMEBREW_AUTO_UPDATE_SECS or its default, 24h;
+#                  off with HOMEBREW_NO_AUTO_UPDATE), off (only af), or hours (0: every start)
 # [release_age]  mode: selected (outdated + the selected package) | outdated | off
 #                casks: look up cask dates from the download's Last-Modified header
 #                recent_hours: flag versions younger than this and warn before upgrading

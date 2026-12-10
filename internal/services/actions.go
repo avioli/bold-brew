@@ -101,6 +101,7 @@ func (s *InputService) actionMenuItems() []menuItem {
 		// Global actions: they ignore the selection.
 		menuSeparator,
 		{'U', "Update all outdated", s.handleUpdateAllPackagesEvent},
+		{'f', "Refresh now: brew update and the package lists", s.handleRefreshNowEvent},
 		{'w', "Caught up on New: hide what is new so far", s.handleCaughtUpEvent},
 		{'W', "Forget the caught-up mark", s.handleForgetCaughtUpEvent},
 	}
@@ -125,6 +126,15 @@ func (s *InputService) handleActionMenuEvent() {
 		title = fmt.Sprintf(" Actions: %d selected ", n)
 	}
 	s.showMenu(title, s.actionMenuItems())
+}
+
+// handleRefreshNowEvent runs a refresh in the background.
+func (s *InputService) handleRefreshNowEvent() {
+	if s.appService.refreshing.Load() {
+		s.layout.GetNotifier().ShowWarning("A refresh is already running")
+		return
+	}
+	go s.appService.refreshAll()
 }
 
 // handleCaughtUpEvent sets the caught-up mark to now, after confirmation:

@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gdamore/tcell/v2"
@@ -44,6 +45,7 @@ type AppService struct {
 	layout ui.LayoutInterface
 
 	mu               sync.RWMutex // Protects packages, filteredPackages, brewfilePackages, activeFilter
+	refreshing       atomic.Bool  // a refreshAll is running
 	packages         *[]models.Package
 	filteredPackages *[]models.Package
 	activeFilter     PackageFilter
@@ -153,7 +155,7 @@ func (s *AppService) Boot() (err error) {
 
 	// Load Homebrew data from cache, however old, for a fast startup; the
 	// refresh after `brew update` (or straight away) fetches it all again.
-	if err = s.dataProvider.SetupData(false); err != nil {
+	if err = s.dataProvider.SetupData(FromCache); err != nil {
 		// Log error but don't fail - app can work with empty/partial data
 		fmt.Fprintf(os.Stderr, "Warning: failed to load Homebrew data (will retry in background): %v\n", err)
 	}
@@ -172,24 +174,35 @@ func (s *AppService) Boot() (err error) {
 	return nil
 }
 
-// updateHomeBrew updates the Homebrew formulae and refreshes the results in the UI.
-func (s *AppService) updateHomeBrew() {
+// refreshAll runs a refresh: `brew update`, then the package lists and
+// installed state again, and records it when it worked. Only one runs at a
+// time; it returns false when one was already running.
+func (s *AppService) refreshAll() bool {
+	if !s.refreshing.CompareAndSwap(false, true) {
+		return false
+	}
+	defer s.refreshing.Store(false)
 	s.app.QueueUpdateDraw(func() {
 		s.layout.GetNotifier().ShowWarning("Updating Homebrew formulae...")
 	})
-	if err := s.brewService.UpdateHomebrew(); err != nil {
-		s.app.QueueUpdateDraw(func() {
-			s.layout.GetNotifier().ShowError("Could not update Homebrew formulae")
-		})
-		// Still reload: startup showed cached data, which may be old.
-		s.forceRefreshResults()
-		return
-	}
-	// Clear loading message and update results
+	updateErr := s.brewService.UpdateHomebrew()
+	// Reload even if brew update failed: the lists come from formulae.brew.sh.
+	err := s.refreshResults(FreshAll)
 	s.app.QueueUpdateDraw(func() {
-		s.layout.GetNotifier().ShowSuccess("Homebrew formulae updated successfully")
+		n := s.layout.GetNotifier()
+		switch {
+		case err != nil:
+			n.ShowError("Could not download the package lists: " + err.Error())
+		case updateErr != nil:
+			n.ShowError("Could not update Homebrew formulae; package lists downloaded")
+		default:
+			n.ShowSuccess("Homebrew formulae updated successfully")
+		}
 	})
-	s.forceRefreshResults()
+	if err == nil && updateErr == nil {
+		markRefreshed()
+	}
+	return true
 }
 
 // BuildApp builds the application layout, sets up event handlers, and initializes the UI components.
@@ -302,12 +315,18 @@ func (s *AppService) BuildApp() {
 		if s.IsBrewfileMode() && len(s.brewfileTaps) > 0 {
 			s.installBrewfileTapsAtStartup()
 		}
-		// Then update Homebrew (which will reload all data including new taps)
-		if cfg.Startup.BrewUpdate {
-			s.updateHomeBrew()
-		} else {
-			s.forceRefreshResults() // fresh installed state without `brew update`
+		// Then refresh everything when it is due (startup.refresh), or else
+		// read installed state again, which is local and quick.
+		policy := resolveRefresh(cfg.Startup.Refresh, os.Getenv)
+		last, now := lastRefresh(), time.Now()
+		if policy.due(last, now) {
+			s.refreshAll()
+			return
 		}
+		s.forceRefreshResults()
+		s.app.QueueUpdateDraw(func() {
+			s.layout.GetNotifier().ShowInfo(policy.skippedMessage(last, now))
+		})
 	}()
 
 	// Measure disk usage from the cached data right away; the refresh

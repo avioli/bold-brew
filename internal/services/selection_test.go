@@ -176,7 +176,7 @@ type stubData struct {
 	pkgs []models.Package
 }
 
-func (d *stubData) SetupData(bool) error                        { return nil }
+func (d *stubData) SetupData(Freshness) error                   { return nil }
 func (d *stubData) FetchInstalledCaskNames() map[string]bool    { return d.installed() }
 func (d *stubData) FetchInstalledFormulaNames() map[string]bool { return d.installed() }
 func (d *stubData) installed() map[string]bool {

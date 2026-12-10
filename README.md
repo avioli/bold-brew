@@ -224,6 +224,7 @@ The selection is cleared when the action succeeds.
 | `av` | Vulnerability scan |
 | `ae` | Export to a Brewfile (`~/Brewfile`, see Settings): the selected installed packages, or all installed |
 | `aU` | Update all outdated |
+| `af` | Refresh now: `brew update` and the package lists (see `refresh` in Settings) |
 | `aw` | Caught up on New: from now on, New shows only packages that arrive later (asks first) |
 | `aW` | Forget the caught-up mark: New goes back to `window_days` and `since_last_visit` |
 
@@ -268,7 +269,7 @@ log = true
 log_height = 5
 
 [startup]
-brew_update = true           # run `brew update` in the background
+refresh = "homebrew"         # brew update + package lists: homebrew | off | hours
 check_bbrew_update = true    # look for a newer bbrew
 disk_scan = true             # measure disk usage (Size column, details)
 
@@ -291,6 +292,15 @@ min_severity = "any"         # any | low | medium | high | critical
 window_days = 7              # packages first seen within this many days
 since_last_visit = true      # also everything since bbrew last started, if longer
 ```
+
+With `refresh = "homebrew"`, bbrew refreshes as often as Homebrew updates
+itself: every `HOMEBREW_AUTO_UPDATE_SECS` seconds (24 hours by default), and
+never automatically when `HOMEBREW_NO_AUTO_UPDATE` is set. A number of hours
+sets the interval yourself, `0` refreshes at every start, and `off` only when
+you press `af`. Installed packages are read again at every start whatever the
+setting. Until a refresh runs, versions of packages you have not installed
+can be out of date; the status line says how old the lists are. Downloads
+that have not changed on formulae.brew.sh are skipped.
 
 `aw` overrides both `[new]` settings until `aW` clears it. The mark is kept
 with the New record in `new-packages.json`, not in `config.toml`.

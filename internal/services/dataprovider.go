@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
@@ -45,7 +46,7 @@ const (
 // DataProvider is the central repository for all Homebrew package data.
 type DataProviderInterface interface {
 	// Setup and retrieval
-	SetupData(forceRefresh bool) error
+	SetupData(f Freshness) error
 	GetPackages() *[]models.Package
 
 	// Installation status checks (runs brew list command)
@@ -89,18 +90,47 @@ func NewDataProvider() *DataProvider {
 	}
 }
 
-// fetchFromAPI downloads data from a URL using the shared HTTP client with timeout.
-func fetchFromAPI(url string) ([]byte, error) {
-	resp, err := httpClient.Get(url) // #nosec G107 - URLs are internal constants
+// fetchAPIFile downloads url into the cache file name and returns its
+// contents. It sends the ETag of the cached copy, so a list that has not
+// changed is not downloaded again: the cached copy is used.
+func fetchAPIFile(url, name string) ([]byte, error) {
+	path := filepath.Join(getCacheDir(), name)
+	etagPath := path + ".etag"
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	cached, _ := os.ReadFile(path)   // #nosec G304 -- inside bbrew's cache
+	etag, _ := os.ReadFile(etagPath) // #nosec G304 -- inside bbrew's cache
+	if len(cached) > 0 && len(etag) > 0 {
+		req.Header.Set("If-None-Match", string(etag))
+	}
+	resp, err := httpClient.Do(req) // #nosec G107 - URLs are internal constants
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode != http.StatusOK {
+	switch resp.StatusCode {
+	case http.StatusNotModified:
+		now := time.Now()
+		_ = os.Chtimes(path, now, now)
+		return cached, nil
+	case http.StatusOK:
+	default:
 		return nil, fmt.Errorf("API request failed: %s returned HTTP %d", url, resp.StatusCode)
 	}
-	return io.ReadAll(resp.Body)
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+	writeCacheFile(name, body)
+	if e := resp.Header.Get("ETag"); e != "" {
+		_ = os.WriteFile(etagPath, []byte(e), 0o600)
+	} else {
+		_ = os.Remove(etagPath)
+	}
+	return body, nil
 }
 
 // getPrefixPath returns the Homebrew prefix path, caching it.
@@ -274,7 +304,7 @@ func (d *DataProvider) GetRemoteFormulae(forceRefresh bool) ([]models.Formula, e
 		}
 	}
 
-	body, err := fetchFromAPI(formulaeAPIURL)
+	body, err := fetchAPIFile(formulaeAPIURL, cacheFileFormulae)
 	if err != nil {
 		return nil, err
 	}
@@ -284,7 +314,6 @@ func (d *DataProvider) GetRemoteFormulae(forceRefresh bool) ([]models.Formula, e
 		return nil, err
 	}
 
-	writeCacheFile(cacheFileFormulae, body)
 	return formulae, nil
 }
 
@@ -303,7 +332,7 @@ func (d *DataProvider) GetRemoteCasks(forceRefresh bool) ([]models.Cask, error) 
 		}
 	}
 
-	body, err := fetchFromAPI(caskAPIURL)
+	body, err := fetchAPIFile(caskAPIURL, cacheFileCasks)
 	if err != nil {
 		return nil, err
 	}
@@ -313,7 +342,6 @@ func (d *DataProvider) GetRemoteCasks(forceRefresh bool) ([]models.Cask, error) 
 		return nil, err
 	}
 
-	writeCacheFile(cacheFileCasks, body)
 	return casks, nil
 }
 
@@ -336,7 +364,7 @@ func (d *DataProvider) GetFormulaeAnalytics(forceRefresh bool) (map[string]model
 		}
 	}
 
-	body, err := fetchFromAPI(analyticsAPIURL)
+	body, err := fetchAPIFile(analyticsAPIURL, cacheFileAnalytics)
 	if err != nil {
 		return nil, err
 	}
@@ -351,7 +379,6 @@ func (d *DataProvider) GetFormulaeAnalytics(forceRefresh bool) (map[string]model
 		result[f.Formula] = f
 	}
 
-	writeCacheFile(cacheFileAnalytics, body)
 	return result, nil
 }
 
@@ -376,7 +403,7 @@ func (d *DataProvider) GetCaskAnalytics(forceRefresh bool) (map[string]models.An
 		}
 	}
 
-	body, err := fetchFromAPI(caskAnalyticsAPIURL)
+	body, err := fetchAPIFile(caskAnalyticsAPIURL, cacheFileCaskAnalytics)
 	if err != nil {
 		return nil, err
 	}
@@ -393,7 +420,6 @@ func (d *DataProvider) GetCaskAnalytics(forceRefresh bool) (map[string]models.An
 		}
 	}
 
-	writeCacheFile(cacheFileCaskAnalytics, body)
 	return result, nil
 }
 
@@ -585,9 +611,20 @@ func (d *DataProvider) fetchSinglePackageInfo(name string, isCask bool) *models.
 	return &pkg
 }
 
+// Freshness says which data SetupData reads again instead of from the cache.
+type Freshness int
+
+const (
+	FromCache      Freshness = iota // everything from the cache, if there is one
+	FreshInstalled                  // installed state; package lists from the cache
+	FreshAll                        // installed state and package lists
+)
+
 // SetupData initializes the DataProvider by loading all package data concurrently.
 // All 6 data sources are fetched in parallel to minimize startup time.
-func (d *DataProvider) SetupData(forceRefresh bool) error {
+func (d *DataProvider) SetupData(f Freshness) error {
+	forceRefresh := f >= FreshInstalled // installed state
+	freshLists := f == FreshAll
 	var (
 		wg          sync.WaitGroup
 		mu          sync.Mutex
@@ -647,7 +684,7 @@ func (d *DataProvider) SetupData(forceRefresh bool) error {
 
 	go func() {
 		defer wg.Done()
-		result, err := d.GetRemoteFormulae(forceRefresh)
+		result, err := d.GetRemoteFormulae(freshLists)
 		if err != nil {
 			setErr(fmt.Errorf("failed to get remote formulae: %w", err))
 			return
@@ -659,7 +696,7 @@ func (d *DataProvider) SetupData(forceRefresh bool) error {
 
 	go func() {
 		defer wg.Done()
-		result, err := d.GetFormulaeAnalytics(forceRefresh)
+		result, err := d.GetFormulaeAnalytics(freshLists)
 		if err != nil {
 			setErr(fmt.Errorf("failed to get formulae analytics: %w", err))
 			return
@@ -671,7 +708,7 @@ func (d *DataProvider) SetupData(forceRefresh bool) error {
 
 	go func() {
 		defer wg.Done()
-		result, err := d.GetRemoteCasks(forceRefresh)
+		result, err := d.GetRemoteCasks(freshLists)
 		if err != nil {
 			setErr(fmt.Errorf("failed to get remote casks: %w", err))
 			return
@@ -683,7 +720,7 @@ func (d *DataProvider) SetupData(forceRefresh bool) error {
 
 	go func() {
 		defer wg.Done()
-		result, err := d.GetCaskAnalytics(forceRefresh)
+		result, err := d.GetCaskAnalytics(freshLists)
 		if err != nil {
 			setErr(fmt.Errorf("failed to get cask analytics: %w", err))
 			return

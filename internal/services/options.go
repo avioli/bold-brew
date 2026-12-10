@@ -2,6 +2,7 @@ package services
 
 import (
 	"fmt"
+	"os"
 	"strconv"
 
 	"github.com/gdamore/tcell/v2"
@@ -134,13 +135,22 @@ func optionFields() []optionField {
 		func(c config.Config) int { return c.View.LogHeight },
 		func(c *config.Config, v int) { c.View.LogHeight = v })
 
-	toggle(secStartup, "brew update",
-		describeBy("", map[string]string{
-			"yes": "Run brew update in the background at start, so versions and outdated packages are current.",
-			"no":  "Skip brew update at start; versions are as of Homebrew's last update (installed state is still refreshed).",
-		}),
-		func(c config.Config) bool { return c.Startup.BrewUpdate },
-		func(c *config.Config, v bool) { c.Startup.BrewUpdate = v })
+	text(secStartup, "Refresh",
+		func(v string) string {
+			p := resolveRefresh(v, os.Getenv)
+			var what string
+			switch {
+			case p.off:
+				what = "Only when you press af (" + p.why + ")."
+			case p.interval == 0:
+				what = "At every start."
+			default:
+				what = "At start when the last one is " + ago(p.interval) + " old or more (" + p.why + ")."
+			}
+			return "brew update and the package list downloads, at start: homebrew, off, or hours. " + what
+		},
+		func(c config.Config) string { return c.Startup.Refresh },
+		func(c *config.Config, v string) { c.Startup.Refresh = config.NormalizeRefresh(v, c.Startup.Refresh) })
 	toggle(secStartup, "Check for a bbrew update",
 		describe("Look for a newer bbrew at start and say so in the status line."),
 		func(c config.Config) bool { return c.Startup.CheckBbrewUpdate },
