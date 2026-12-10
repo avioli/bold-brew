@@ -625,6 +625,11 @@ const (
 func (d *DataProvider) SetupData(f Freshness) error {
 	forceRefresh := f >= FreshInstalled // installed state
 	freshLists := f == FreshAll
+	// Reloading installed state only: keep the package lists already
+	// decoded rather than parsing about 55 MB of JSON again.
+	if f == FreshInstalled && len(*d.remoteFormulae) > 0 && len(*d.remoteCasks) > 0 {
+		return d.reloadInstalled()
+	}
 	var (
 		wg          sync.WaitGroup
 		mu          sync.Mutex
@@ -743,6 +748,23 @@ func (d *DataProvider) SetupData(f Freshness) error {
 	*d.remoteCasks = remoteCasks
 	d.caskAnalytics = caskAnalyt
 
+	return nil
+}
+
+// reloadInstalled reads installed formulae and casks again, keeping the
+// package lists and analytics.
+func (d *DataProvider) reloadInstalled() error {
+	formulae, casks, err := d.GetInstalledV2(true)
+	if err != nil { // before Homebrew 6: two commands
+		if formulae, err = d.GetInstalledFormulae(true); err != nil {
+			return fmt.Errorf("failed to get installed formulae: %w", err)
+		}
+		if casks, err = d.GetInstalledCasks(true); err != nil {
+			return fmt.Errorf("failed to get installed casks: %w", err)
+		}
+	}
+	*d.installedFormulae = formulae
+	*d.installedCasks = casks
 	return nil
 }
 
