@@ -6,16 +6,10 @@ import (
 	"time"
 
 	"github.com/adrg/xdg"
-
-	"bbrew/internal/config"
 )
 
 // cacheShortTTL is how long installed package data is reused.
 const cacheShortTTL = 1 * time.Hour
-
-// cacheDefaultTTL is how long remote API data (formulae, casks, analytics)
-// is reused; see the cache.api_ttl_hours setting.
-func cacheDefaultTTL() time.Duration { return config.Get().Cache.APITTL() }
 
 // getCacheDir returns the cache directory following XDG Base Directory Specification.
 func getCacheDir() string {
@@ -31,10 +25,14 @@ func ensureCacheDir() error {
 	return nil
 }
 
-// readCacheFile reads a cached file if it exists, meets minimum size requirements,
-// and is not older than the specified TTL. Returns nil if cache should not be used.
+// readCacheFile reads a cached file of any age if it exists and meets the
+// minimum size. Returns nil if the cache cannot be used.
+//
+// The startup data (installed packages, formula and cask lists, analytics)
+// is read this way: the TUI shows it at once, and the refresh that follows
+// startup (after `brew update`, or straight away) fetches everything again.
 func readCacheFile(filename string, minSize int64) []byte {
-	return readCacheFileWithTTL(filename, minSize, cacheDefaultTTL())
+	return readCacheFileWithTTL(filename, minSize, time.Duration(1<<63-1))
 }
 
 // readCacheFileWithTTL reads a cached file with a custom TTL.

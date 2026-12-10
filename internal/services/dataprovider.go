@@ -125,7 +125,7 @@ func (d *DataProvider) GetInstalledFormulae(forceRefresh bool) ([]models.Formula
 	}
 
 	if !forceRefresh {
-		if data := readCacheFileWithTTL(cacheFileInstalled, 10, cacheShortTTL); data != nil {
+		if data := readCacheFile(cacheFileInstalled, 10); data != nil {
 			var formulae []models.Formula
 			if err := json.Unmarshal(data, &formulae); err == nil {
 				d.markFormulaeAsInstalled(&formulae)
@@ -166,7 +166,7 @@ func (d *DataProvider) GetInstalledCasks(forceRefresh bool) ([]models.Cask, erro
 	}
 
 	if !forceRefresh {
-		if data := readCacheFileWithTTL(cacheFileInstalledCasks, 10, cacheShortTTL); data != nil {
+		if data := readCacheFile(cacheFileInstalledCasks, 10); data != nil {
 			var response struct {
 				Casks []models.Cask `json:"casks"`
 			}
@@ -232,7 +232,7 @@ func (d *DataProvider) GetInstalledV2(forceRefresh bool) ([]models.Formula, []mo
 	}
 
 	if !forceRefresh {
-		if data := readCacheFileWithTTL(cacheFileInstalledV2, 10, cacheShortTTL); data != nil {
+		if data := readCacheFile(cacheFileInstalledV2, 10); data != nil {
 			var resp installedV2Response
 			if err := json.Unmarshal(data, &resp); err == nil {
 				d.markFormulaeAsInstalled(&resp.Formulae)

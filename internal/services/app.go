@@ -151,8 +151,8 @@ func (s *AppService) Boot() (err error) {
 		return fmt.Errorf("failed to get Homebrew version: %v", err)
 	}
 
-	// Load Homebrew data from cache for fast startup
-	// Installation status might be stale but will be refreshed in background by updateHomeBrew()
+	// Load Homebrew data from cache, however old, for a fast startup; the
+	// refresh after `brew update` (or straight away) fetches it all again.
 	if err = s.dataProvider.SetupData(false); err != nil {
 		// Log error but don't fail - app can work with empty/partial data
 		fmt.Fprintf(os.Stderr, "Warning: failed to load Homebrew data (will retry in background): %v\n", err)
@@ -181,6 +181,8 @@ func (s *AppService) updateHomeBrew() {
 		s.app.QueueUpdateDraw(func() {
 			s.layout.GetNotifier().ShowError("Could not update Homebrew formulae")
 		})
+		// Still reload: startup showed cached data, which may be old.
+		s.forceRefreshResults()
 		return
 	}
 	// Clear loading message and update results
