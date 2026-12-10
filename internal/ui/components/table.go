@@ -291,6 +291,9 @@ func NewTable(theme *theme.Theme) *Table {
 	table.view = &fitTable{Table: tview.NewTable(), owner: table}
 
 	view := table.view.Table
+	// Cells are made when tview draws them, for the rows on screen only,
+	// rather than kept for every row (16,000 or so, nine cells each).
+	view.SetContent(tableContent{table})
 	view.SetBorders(false)
 	view.SetSelectable(true, false)
 	view.SetFixed(1, 0)
@@ -336,8 +339,33 @@ func (t *Table) Primitive() tview.Primitive {
 
 func (t *Table) Clear() {
 	t.rows = nil
-	t.view.Clear()
 }
+
+// tableContent serves the table's cells to tview from its rows.
+type tableContent struct {
+	t *Table
+}
+
+func (c tableContent) GetRowCount() int    { return len(c.t.rows) + 1 } // the header too
+func (c tableContent) GetColumnCount() int { return len(c.t.layout.columns) + 2 }
+
+func (c tableContent) GetCell(row, column int) *tview.TableCell {
+	if row < 0 || row > len(c.t.rows) || column < 0 || column >= c.GetColumnCount() {
+		return nil
+	}
+	if row == 0 {
+		return c.t.headerCell(column)
+	}
+	return c.t.rowCell(row-1, column)
+}
+
+// The table is read-only for tview; rows change through SetRows.
+func (c tableContent) SetCell(int, int, *tview.TableCell) {}
+func (c tableContent) RemoveRow(int)                      {}
+func (c tableContent) RemoveColumn(int)                   {}
+func (c tableContent) InsertRow(int)                      {}
+func (c tableContent) InsertColumn(int)                   {}
+func (c tableContent) Clear()                             {}
 
 // ScrollColumns moves the window of non-frozen columns by dir (+1 right,
 // -1 left). It does nothing when all columns fit.
@@ -371,85 +399,87 @@ func (t *Table) SetRows(rows []Row, sortColumn int) {
 	}
 }
 
-// render rebuilds all cells for the given inner width.
+// render computes the column layout for the given inner width; cells
+// follow it when they are drawn.
 func (t *Table) render(width int) {
 	t.lastWidth = width
 	t.dirty = false
+	t.layout = fitColumns(width-markerWidths, t.in, t.offset)
+}
 
-	l := fitColumns(width-markerWidths, t.in, t.offset)
-	t.layout = l
-
-	view := t.view.Table
-	view.Clear()
-
-	last := len(l.columns) + 1 // position of the right marker
-	view.SetCell(0, 0, &tview.TableCell{Text: "  ", NotSelectable: true, MaxWidth: 2})
-	view.SetCell(0, last, &tview.TableCell{NotSelectable: true, MaxWidth: 1})
-
+// headerCell is the header row's cell at column (marker columns included).
+func (t *Table) headerCell(column int) *tview.TableCell {
+	l := t.layout
+	switch {
+	case column == 0:
+		return &tview.TableCell{Text: "  ", NotSelectable: true, MaxWidth: 2}
+	case column == len(l.columns)+1:
+		return &tview.TableCell{NotSelectable: true, MaxWidth: 1}
+	}
 	// Header cells are padded to the full column width, data cells are capped
 	// at it, so every column has a stable width regardless of scrolling.
-	for pos, col := range l.columns {
-		h := l.headers[col]
-		text := h
-		if pad := l.widths[col] - tview.TaggedStringWidth(h); pad > 0 {
-			if col == ColDownloads || col == ColRank || col == ColSize {
-				text = strings.Repeat(" ", pad) + h
-			} else {
-				text = h + strings.Repeat(" ", pad)
-			}
+	col := l.columns[column-1]
+	h := l.headers[col]
+	text := h
+	if pad := l.widths[col] - tview.TaggedStringWidth(h); pad > 0 {
+		if col == ColDownloads || col == ColRank || col == ColSize {
+			text = strings.Repeat(" ", pad) + h
+		} else {
+			text = h + strings.Repeat(" ", pad)
 		}
-		view.SetCell(0, pos+1, &tview.TableCell{
-			Text:            text,
-			NotSelectable:   true,
-			Align:           tview.AlignLeft,
-			MaxWidth:        l.widths[col],
-			Color:           t.theme.TableHeaderColor,
-			BackgroundColor: t.theme.DefaultBgColor,
-		})
 	}
-
-	for i := range t.rows {
-		t.renderRow(i)
+	return &tview.TableCell{
+		Text:            text,
+		NotSelectable:   true,
+		Align:           tview.AlignLeft,
+		MaxWidth:        l.widths[col],
+		Color:           t.theme.TableHeaderColor,
+		BackgroundColor: t.theme.DefaultBgColor,
 	}
 }
 
-// renderRow sets the cells of data row i (0-based) for the current layout.
-func (t *Table) renderRow(i int) {
-	l, r, view := t.layout, t.rows[i], t.view.Table
-	row := i + 1
-	left, right := t.markerCell("  "), t.markerCell(" ")
-	if r.Selected {
-		left, right = t.markerCell(" "+string(markerLeft)), t.markerCell(string(markerRight))
-	}
-	view.SetCell(row, 0, left)
-	view.SetCell(row, len(l.columns)+1, right)
-	for pos, col := range l.columns {
-		var c *tview.TableCell
-		switch col {
-		case ColType:
-			text := r.Type
-			if !l.compact {
-				text = "[" + r.Type + "]"
-			}
-			c = t.cell(text, l.widths[col], tcell.ColorDefault)
-		case ColName:
-			c = t.cell(r.Name, l.widths[col], r.NameColor).SetAttributes(r.NameAttr)
-		case ColVersion:
-			c = t.cell(r.Version, l.widths[col], r.VersionColor).SetAttributes(r.VersionAttr)
-		case ColDescription:
-			c = t.cell(r.Description, l.widths[col], tcell.ColorDefault)
-			if n := r.GreyPrefix; n > 0 && n <= len(r.Description) {
-				c.SetText("[gray]" + tview.Escape(r.Description[:n]) + "[-]" + tview.Escape(r.Description[n:]))
-			}
-		case ColDownloads:
-			c = t.cell(r.Downloads, l.widths[col], tcell.ColorDefault).SetAlign(tview.AlignRight)
-		case ColRank:
-			c = t.cell(r.Rank, l.widths[col], tcell.ColorDefault).SetAlign(tview.AlignRight)
-		case ColSize:
-			c = t.cell(r.Size, l.widths[col], tcell.ColorDefault).SetAlign(tview.AlignRight)
+// rowCell is data row i's (0-based) cell at column (marker columns
+// included), for the current layout.
+func (t *Table) rowCell(i, column int) *tview.TableCell {
+	l, r := t.layout, t.rows[i]
+	switch {
+	case column == 0:
+		if r.Selected {
+			return t.markerCell(" " + string(markerLeft))
 		}
-		view.SetCell(row, pos+1, c)
+		return t.markerCell("  ")
+	case column == len(l.columns)+1:
+		if r.Selected {
+			return t.markerCell(string(markerRight))
+		}
+		return t.markerCell(" ")
 	}
+	col := l.columns[column-1]
+	switch col {
+	case ColType:
+		text := r.Type
+		if !l.compact {
+			text = "[" + r.Type + "]"
+		}
+		return t.cell(text, l.widths[col], tcell.ColorDefault)
+	case ColName:
+		return t.cell(r.Name, l.widths[col], r.NameColor).SetAttributes(r.NameAttr)
+	case ColVersion:
+		return t.cell(r.Version, l.widths[col], r.VersionColor).SetAttributes(r.VersionAttr)
+	case ColDescription:
+		c := t.cell(r.Description, l.widths[col], tcell.ColorDefault)
+		if n := r.GreyPrefix; n > 0 && n <= len(r.Description) {
+			c.SetText("[gray]" + tview.Escape(r.Description[:n]) + "[-]" + tview.Escape(r.Description[n:]))
+		}
+		return c
+	case ColDownloads:
+		return t.cell(r.Downloads, l.widths[col], tcell.ColorDefault).SetAlign(tview.AlignRight)
+	case ColRank:
+		return t.cell(r.Rank, l.widths[col], tcell.ColorDefault).SetAlign(tview.AlignRight)
+	case ColSize:
+		return t.cell(r.Size, l.widths[col], tcell.ColorDefault).SetAlign(tview.AlignRight)
+	}
+	return nil
 }
 
 func (t *Table) markerCell(text string) *tview.TableCell {
@@ -464,9 +494,6 @@ func (t *Table) SetSelected(i int, selected bool) {
 		return
 	}
 	t.rows[i].Selected = selected
-	if t.lastWidth > 0 && !t.dirty {
-		t.renderRow(i)
-	}
 }
 
 // drawScrollHints marks the header with ‹ and › when columns are scrolled
