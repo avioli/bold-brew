@@ -737,6 +737,17 @@ func (s *InputService) showNotice(text string) {
 	s.appService.app.SetRoot(modal, true)
 }
 
+// confirmDanger is confirmAction for an action that is hard to undo: the
+// confirm button says label and is shown in the error colour.
+func (s *InputService) confirmDanger(text, label string, fn func()) {
+	if !config.Get().Actions.Confirm {
+		fn()
+		return
+	}
+	modal := s.layout.GetModal().BuildDanger(text, label, fn, s.closeModal)
+	s.appService.app.SetRoot(modal, true)
+}
+
 // confirmAction asks before running fn, unless actions.confirm is off.
 func (s *InputService) confirmAction(text string, fn func()) {
 	if !config.Get().Actions.Confirm {
@@ -813,8 +824,8 @@ func (s *InputService) handleRemovePackageEvent() {
 	row, _ := s.layout.GetTable().View().GetSelection()
 	if row > 0 && row-1 < len(*s.appService.filteredPackages) {
 		info := (*s.appService.filteredPackages)[row-1]
-		s.confirmAction(
-			fmt.Sprintf("Are you sure you want to remove the package: %s?", info.Label()),
+		s.confirmDanger(
+			fmt.Sprintf("Are you sure you want to remove (uninstall) the package: %s?", info.Label()), "Uninstall",
 			func() {
 				s.closeModal()
 				s.layout.GetOutput().Clear()
@@ -1006,7 +1017,13 @@ func (s *InputService) handleBatchPackageOperation(op batchOperation) {
 	message := fmt.Sprintf("%s all packages from Brewfile?\n\nTotal: %d packages\nTo process: %d",
 		op.actionVerb, len(packages), actionable)
 
-	s.showModal(message, func() {
+	confirm := s.showModal
+	if op.actionTag == "REMOVE" {
+		confirm = func(text string, fn, cancel func()) {
+			s.appService.app.SetRoot(s.layout.GetModal().BuildDanger(text, "Uninstall", fn, cancel), true)
+		}
+	}
+	confirm(message, func() {
 		s.closeModal()
 		s.layout.GetOutput().Clear()
 		go func() {

@@ -61,6 +61,9 @@ type selectionAction struct {
 	flatpak func(p models.Package, w io.Writer) error // nil: not supported
 	mas     func(p models.Package, w io.Writer) error // nil: not supported
 
+	// danger, when set, labels the confirm button of an action that is hard
+	// to undo, which is then shown in the error colour.
+	danger string
 	// release warns about versions published within recent_hours.
 	release bool
 	// refresh reloads package data afterwards.
@@ -194,6 +197,10 @@ func (s *InputService) confirmSelection(a selectionAction, pkgs []models.Package
 	question := fmt.Sprintf("%s %s?\n\n%s",
 		strings.ToUpper(a.verb[:1])+a.verb[1:], plural(len(pkgs), "package", "packages"), nameList(pkgs))
 	run := func() { s.executeSelection(a, pkgs) }
+	if a.danger != "" {
+		s.confirmDanger(question, a.danger, run)
+		return
+	}
 	if !a.release {
 		s.confirmAction(question, run)
 		return

@@ -215,7 +215,7 @@ The selection is cleared when the action succeeds.
 |-----|--------|
 | `ai` | Install selected |
 | `au` | Update selected |
-| `ar` | Remove selected |
+| `ar` | Remove (uninstall) selected; the dialog's Uninstall button is red |
 | `aI` | Reinstall selected |
 | `aF` | Fetch (download without installing) |
 | `ap` / `aP` | Pin / unpin a formula (pinned formulae are skipped by Update all) |

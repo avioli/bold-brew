@@ -65,8 +65,8 @@ func (s *InputService) actionMenuItems() []menuItem {
 			flatpak: func(p models.Package, w io.Writer) error { return s.flatpakService.UpdatePackage(p, w) },
 			release: true, refresh: true,
 		}, s.handleUpdatePackageEvent)},
-		{'r', "Remove", s.onSelection(selectionAction{
-			verb: "remove", past: "removed", doing: "Removing", done: "Removed",
+		{'r', "Remove (uninstall)", s.onSelection(selectionAction{
+			verb: "remove", past: "removed", doing: "Removing", done: "Removed", danger: "Uninstall",
 			skip: notInstalled, brew: []string{"uninstall"}, typeFlag: true,
 			flatpak: func(p models.Package, w io.Writer) error { return s.flatpakService.RemovePackage(p, w) },
 			mas:     func(p models.Package, w io.Writer) error { return s.appService.masService.RemoveApp(p, w) },

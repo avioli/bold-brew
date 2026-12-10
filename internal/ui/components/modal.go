@@ -55,6 +55,22 @@ func (m *Modal) Build(text string, confirmFunc func(), cancelFunc func()) *tview
 	return m.view
 }
 
+// BuildDanger is Build for an action that is hard to undo: the confirm
+// button is labelled label (e.g. "Uninstall") and shown in the error colour.
+func (m *Modal) BuildDanger(text, label string, confirmFunc func(), cancelFunc func()) *tview.Modal {
+	m.Build(text, confirmFunc, cancelFunc)
+	m.view.ClearButtons().AddButtons([]string{"  " + label + "  ", "  Cancel  "})
+	// The modal hands its form to Focus; that is the only way to a button.
+	var form *tview.Form
+	m.view.Focus(func(p tview.Primitive) { form, _ = p.(*tview.Form) })
+	if form != nil && form.GetButtonCount() > 0 {
+		form.GetButton(0).
+			SetStyle(tcell.StyleDefault.Background(m.theme.ButtonBgColor).Foreground(m.theme.ErrorColor).Bold(true)).
+			SetActivatedStyle(tcell.StyleDefault.Background(m.theme.ErrorColor).Foreground(tcell.ColorBlack).Bold(true))
+	}
+	return m.view
+}
+
 // BuildNotice is a modal with only a Cancel button, for when there is
 // nothing to confirm. Cancel and Esc both call closeFunc.
 func (m *Modal) BuildNotice(text string, closeFunc func()) *tview.Modal {

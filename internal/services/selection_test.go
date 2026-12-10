@@ -240,6 +240,7 @@ func TestSelectionRemoveRunsOneCallPerType(t *testing.T) {
 	waitFor(t, s.app, screen, "Actions: 3 selected")
 	screen.InjectKey(tcell.KeyRune, 'r', tcell.ModNone)
 	waitFor(t, s.app, screen, "Remove 3 packages?")
+	waitFor(t, s.app, screen, "Uninstall") // the danger button, not Confirm
 	screen.InjectKey(tcell.KeyEnter, 0, tcell.ModNone)
 	waitCalls(t, calls, "uninstall_--formula_alpha_beta uninstall_--cask_gamma")
 	waitCleared(t, s)
