@@ -87,7 +87,8 @@ packages and the selected one, bbrew looks up when the version was published:
 for formulae, the time the bottle was published on GHCR; for casks, the
 `Last-Modified` date of the download (not every server sends one). A version
 younger than `recent_hours` (24 by default) shows in yellow, and one younger
-than `fresh_hours` (1) in red. The details panel shows the date. Installing or
+than `fresh_hours` (1) in red. The details panel shows the date, and the download size (the bottle
+for your platform, or the cask's `Content-Length`) when it is known. Installing or
 updating such a version always asks first, with a warning, and Update all
 lists them (or holds them back with `hold_in_update_all`). This gives
 vulnerability scanners and reports time to catch up with a release. See
@@ -209,7 +210,10 @@ reinstall and fetch run one `brew` command for the formulae and one for the
 casks; services and vulnerability scans go one package at a time. Packages
 an action does not apply to (casks for pin or link, packages that are not
 installed for remove) are listed, with the offer to unselect them and go on.
-The selection is cleared when the action succeeds.
+The selection is cleared when the action succeeds. One brew command runs at
+a time: while one is running, the others say so and wait for you to try
+again. While Homebrew downloads, the status line shows how much has arrived,
+e.g. "Fetching 0-ad... 405M".
 
 | Key | Action |
 |-----|--------|
@@ -217,7 +221,7 @@ The selection is cleared when the action succeeds.
 | `au` | Update selected |
 | `ar` | Remove (uninstall) selected; the dialog's Uninstall button is red |
 | `aI` | Reinstall selected |
-| `aF` | Fetch (download without installing) |
+| `aF` | Fetch (download without installing), after confirming with the download size when it is known |
 | `ap` / `aP` | Pin / unpin a formula (pinned formulae are skipped by Update all) |
 | `al` / `aL` | Link / unlink a formula |
 | `as` / `aS` / `aT` | Start / stop / restart a formula's service (`brew services`) |

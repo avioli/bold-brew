@@ -115,11 +115,19 @@ var NewInputService = func(appService *AppService, brewService BrewServiceInterf
 	}
 	s.ActionInstallAll = &InputAction{
 		Key: tcell.KeyCtrlA, KeySlug: "Ctrl+A", Name: "Install all from Brewfile", Section: sectionBrewfile,
-		Action: s.handleInstallAllPackagesEvent,
+		Action: func() {
+			if !s.busy() {
+				s.handleInstallAllPackagesEvent()
+			}
+		},
 	}
 	s.ActionRemoveAll = &InputAction{
 		Key: tcell.KeyCtrlR, KeySlug: "Ctrl+R", Name: "Remove all from Brewfile", Section: sectionBrewfile,
-		Action: s.handleRemoveAllPackagesEvent,
+		Action: func() {
+			if !s.busy() {
+				s.handleRemoveAllPackagesEvent()
+			}
+		},
 	}
 	s.ActionToggleBorders = &InputAction{
 		Key: tcell.KeyRune, Rune: 'b', KeySlug: "b", Name: "Toggle borders", Section: sectionView,

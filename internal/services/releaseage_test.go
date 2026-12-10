@@ -96,13 +96,13 @@ func TestRequestGetAndRetry(t *testing.T) {
 	s := newTestReleaseAge()
 	published := time.Now().Add(-3 * time.Hour).UTC().Truncate(time.Second)
 	var calls atomic.Int32
-	s.formulaDate = func(context.Context, *models.Formula) (time.Time, error) {
+	s.formulaDate = func(context.Context, *models.Formula) (releaseResult, error) {
 		calls.Add(1)
-		return published, nil
+		return releaseResult{time: published, size: 1234}, nil
 	}
-	s.caskDate = func(context.Context, *models.Cask) (time.Time, error) {
+	s.caskDate = func(context.Context, *models.Cask) (releaseResult, error) {
 		calls.Add(1)
-		return time.Time{}, errors.New("no header")
+		return releaseResult{}, errors.New("no header")
 	}
 	done := make(chan struct{}, 8)
 	s.SetUpdateFunc(func() { done <- struct{}{} })
@@ -172,6 +172,12 @@ func TestLastModified(t *testing.T) {
 			return
 		}
 		w.Header().Set("Last-Modified", lm)
+		if r.Method == http.MethodHead {
+			w.Header().Set("Content-Length", "4096")
+			return
+		}
+		w.Header().Set("Content-Range", "bytes 0-0/4096")
+		w.WriteHeader(http.StatusPartialContent)
 		_, _ = w.Write([]byte("x"))
 	}))
 	defer srv.Close()
@@ -181,7 +187,7 @@ func TestLastModified(t *testing.T) {
 	for _, refused := range []bool{false, true} {
 		headRefused = refused
 		got, err := s.lastModified(context.Background(), &models.Cask{URL: srv.URL + "/app.dmg"})
-		if err != nil || !got.Equal(want) {
+		if err != nil || !got.time.Equal(want) || got.size != 4096 {
 			t.Errorf("head refused=%v: %v, %v", refused, got, err)
 		}
 	}
@@ -206,5 +212,29 @@ func TestUpgradeArgs(t *testing.T) {
 	defer config.Set(config.Default())
 	if got, want := upgradeArgs(nil), []string{"upgrade", "--greedy"}; !slices.Equal(got, want) {
 		t.Errorf("got %v", got)
+	}
+}
+
+func TestParseOCIBottleSize(t *testing.T) {
+	index := []byte(`{"manifests":[
+		{"annotations":{"org.opencontainers.image.ref.name":"1.0.arm64_sonoma","sh.brew.bottle.size":"300"}},
+		{"annotations":{"org.opencontainers.image.ref.name":"1.0.arm64_sequoia","sh.brew.bottle.size":"200"}},
+		{"annotations":{"org.opencontainers.image.ref.name":"1.0.sonoma","sh.brew.bottle.size":"100"}}]}`)
+	for tag, want := range map[string]int64{
+		"arm64_sequoia": 200, // its own
+		"arm64_tahoe":   200, // the newest older one for the same chip
+		"sequoia":       100, // Intel: an older Intel one, not arm64
+		"x86_64_linux":  0,
+	} {
+		if got := parseOCIBottleSize(index, tag); got != want {
+			t.Errorf("%s: %d, want %d", tag, got, want)
+		}
+	}
+	all := []byte(`{"manifests":[{"annotations":{"org.opencontainers.image.ref.name":"2.all","sh.brew.bottle.size":"7"}}]}`)
+	if got := parseOCIBottleSize(all, "arm64_sequoia"); got != 7 {
+		t.Errorf("all bottle: %d", got)
+	}
+	if macBottleTag("arm64", 15) != "arm64_sequoia" || macBottleTag("amd64", 14) != "sonoma" || macBottleTag("arm64", 27) != "arm64_tahoe" {
+		t.Error("macBottleTag")
 	}
 }

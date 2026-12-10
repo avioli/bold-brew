@@ -20,6 +20,10 @@ type ReleaseInfo struct {
 	// Source says where Time comes from: "bottle" (the GHCR bottle was
 	// created) or "download" (the cask download's Last-Modified header).
 	Source string
+	// Size is the download size in bytes (the bottle for this platform, or
+	// the cask's Content-Length), 0 when unknown. Known with any State but
+	// ReleaseNotLooked and ReleasePending.
+	Size int64
 }
 
 // Age is how long ago the version was published.

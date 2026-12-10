@@ -2,6 +2,7 @@ package components
 
 import (
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -39,6 +40,7 @@ type Notifier struct {
 	mu        sync.Mutex
 	queue     []statusMessage
 	current   statusMessage // the message on screen
+	progress  string        // shown after an in-progress message; see SetProgress
 	index     int           // its place in the run; 0 when no run
 	total     int           // messages in the run
 	shownAt   time.Time
@@ -116,10 +118,24 @@ func (n *Notifier) push(text string, color tcell.Color) {
 	n.armTimer()
 }
 
+// SetProgress shows p after the message on screen when it is an
+// in-progress one (ending in "..."), e.g. "Fetching 0-ad... 405 MB"; ""
+// removes it. A new message drops it.
+func (n *Notifier) SetProgress(p string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if !strings.HasSuffix(n.current.text, "...") || n.progress == p {
+		return
+	}
+	n.progress = p
+	n.render()
+}
+
 // display shows a message now. Caller holds n.mu.
 func (n *Notifier) display(msg statusMessage) {
 	n.shownAt = time.Now()
 	n.current = msg
+	n.progress = ""
 	n.render()
 }
 
@@ -127,6 +143,9 @@ func (n *Notifier) display(msg statusMessage) {
 // holds n.mu.
 func (n *Notifier) render() {
 	text := n.current.text
+	if n.progress != "" {
+		text += " " + n.progress
+	}
 	if n.total > 1 {
 		text += fmt.Sprintf(" [%d/%d]", n.index, n.total)
 	}

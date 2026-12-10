@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 
 	"bbrew/internal/models"
 )
@@ -64,6 +65,10 @@ type selectionAction struct {
 	// danger, when set, labels the confirm button of an action that is hard
 	// to undo, which is then shown in the error colour.
 	danger string
+	// sizes adds the download size to the confirmation.
+	sizes bool
+	// rescan measures disk usage again afterwards.
+	rescan bool
 	// release warns about versions published within recent_hours.
 	release bool
 	// refresh reloads package data afterwards.
@@ -197,6 +202,15 @@ func (s *InputService) confirmSelection(a selectionAction, pkgs []models.Package
 	question := fmt.Sprintf("%s %s?\n\n%s",
 		strings.ToUpper(a.verb[:1])+a.verb[1:], plural(len(pkgs), "package", "packages"), nameList(pkgs))
 	run := func() { s.executeSelection(a, pkgs) }
+	if a.sizes {
+		s.withReleaseInfo(pkgs, "Checking download sizes...", func() {
+			if line := s.downloadSizeLine(pkgs); line != "" {
+				question += "\n\n" + line
+			}
+			s.confirmAction(question, run)
+		})
+		return
+	}
 	if a.danger != "" {
 		s.confirmDanger(question, a.danger, run)
 		return
@@ -226,7 +240,8 @@ func (s *InputService) confirmSelection(a selectionAction, pkgs []models.Package
 func (s *InputService) executeSelection(a selectionAction, pkgs []models.Package) {
 	s.closeModal()
 	s.layout.GetOutput().Clear()
-	out := s.outputWriter()
+	marks := &failureMarks{}
+	out := io.MultiWriter(s.outputWriter(), marks)
 	notify := func(f func()) { s.appService.app.QueueUpdateDraw(f) }
 
 	type step struct {
@@ -293,7 +308,11 @@ func (s *InputService) executeSelection(a selectionAction, pkgs []models.Package
 				_, _ = fmt.Fprintf(out, "\n[%d/%d] %s %s\n", i+1, len(steps), a.doing, st.label)
 			}
 			if err := st.run(); err != nil {
-				failed = append(failed, st.label)
+				if names := marks.take(); len(names) > 0 {
+					failed = append(failed, names...) // brew said which ones
+				} else {
+					failed = append(failed, st.label)
+				}
 				_, _ = fmt.Fprintf(out, "[ERROR] %s: %v\n", st.label, err)
 			}
 		}
@@ -313,7 +332,43 @@ func (s *InputService) executeSelection(a selectionAction, pkgs []models.Package
 		if a.refresh {
 			s.appService.forceRefreshResults()
 		}
+		if a.rescan {
+			s.appService.startDiskScan()
+		}
 	}()
+}
+
+// failureMarks collects the packages brew marks as failed in its output,
+// lines like "✘ Cask 0-ad (0.28.0)", so that a command for several packages
+// can report which of them failed.
+type failureMarks struct {
+	mu      sync.Mutex
+	partial string
+	names   []string
+}
+
+func (f *failureMarks) Write(p []byte) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	lines := strings.Split(f.partial+string(p), "\n")
+	f.partial = lines[len(lines)-1]
+	for _, line := range lines[:len(lines)-1] {
+		// "✘ Cask 0-ad (0.28.0)", "✘ Bottle jq (1.8.1)"
+		fields := strings.Fields(line)
+		if len(fields) >= 3 && strings.HasPrefix(fields[0], "✘") {
+			f.names = append(f.names, fields[2])
+		}
+	}
+	return len(p), nil
+}
+
+// take returns the names collected so far and forgets them.
+func (f *failureMarks) take() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	names := f.names
+	f.names = nil
+	return names
 }
 
 // Reasons a package cannot take part in an action.

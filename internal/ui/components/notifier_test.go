@@ -65,3 +65,17 @@ func TestNotifierRunCountsDroppedMessages(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestNotifierProgress(t *testing.T) {
+	n := NewNotifier(&theme.Theme{})
+	n.ShowWarning("Fetching 0-ad...")
+	n.SetProgress("405M")
+	if got := shown(n); got != "Fetching 0-ad... 405M" {
+		t.Fatalf("got %q", got)
+	}
+	n.ShowSuccess("Fetched 0-ad") // a new message drops it
+	n.SetProgress("1 GB")         // and a finished one does not take it
+	if got := shown(n); got != "Fetched 0-ad" {
+		t.Fatalf("got %q", got)
+	}
+}

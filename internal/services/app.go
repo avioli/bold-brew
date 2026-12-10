@@ -332,6 +332,7 @@ func (s *AppService) BuildApp() {
 	// Measure disk usage from the cached data right away; the refresh
 	// after `brew update` measures again.
 	s.startDiskScan()
+	go s.watchDownloads()
 
 	// Initial results: all (or Brewfile) packages, through the start filter.
 	s.inputService.RefreshFilterLabel()

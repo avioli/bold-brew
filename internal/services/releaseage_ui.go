@@ -129,30 +129,55 @@ func (s *InputService) withRecentReleases(pkgs []models.Package, then func(recen
 		then(nil)
 		return
 	}
-	ra := s.appService.releaseAge
-	ra.Request(pkgs)
-	collect := func() []models.Package {
+	s.withReleaseInfo(pkgs, "Checking release dates...", func() {
 		var recent []models.Package
 		for _, p := range pkgs {
 			if _, level := s.appService.releaseInfo(p); level != components.ReleaseOld {
 				recent = append(recent, p)
 			}
 		}
-		return recent
-	}
+		then(recent)
+	})
+}
+
+// withReleaseInfo looks up the release dates and download sizes of pkgs
+// that are not known yet, waiting up to releaseConfirmWait with waiting in
+// the status line, then calls then on the UI goroutine.
+func (s *InputService) withReleaseInfo(pkgs []models.Package, waiting string, then func()) {
+	ra := s.appService.releaseAge
+	ra.Request(pkgs)
 	if !ra.AnyPending(pkgs) {
-		then(collect())
+		then()
 		return
 	}
-	s.layout.GetNotifier().ShowWarning("Checking release dates...")
+	s.layout.GetNotifier().ShowWarning(waiting)
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), releaseConfirmWait)
 		defer cancel()
 		ra.Wait(ctx, pkgs)
-		s.appService.app.QueueUpdateDraw(func() {
-			then(collect())
-		})
+		s.appService.app.QueueUpdateDraw(then)
 	}()
+}
+
+// downloadSizeLine describes the download size of pkgs for a confirmation,
+// e.g. "Download size: 1.2 GB", or "" when no size is known.
+func (s *InputService) downloadSizeLine(pkgs []models.Package) string {
+	var total int64
+	unknown := 0
+	for _, p := range pkgs {
+		if info, _ := s.appService.releaseInfo(p); info.Size > 0 {
+			total += info.Size
+		} else {
+			unknown++
+		}
+	}
+	switch {
+	case total == 0:
+		return ""
+	case unknown > 0:
+		return fmt.Sprintf("Download size: %s, and %d not known", components.FormatBytes(total), unknown)
+	}
+	return "Download size: " + components.FormatBytes(total)
 }
 
 // recentReleaseList lists recent packages for a confirmation, one per line,

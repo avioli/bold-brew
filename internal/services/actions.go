@@ -3,6 +3,7 @@ package services
 import (
 	"fmt"
 	"io"
+	"strings"
 
 	"bbrew/internal/models"
 	"bbrew/internal/ui/components"
@@ -36,7 +37,7 @@ func (s *InputService) actionMenuItems() []menuItem {
 		}, func() { s.serviceAction(command, doing, done) })
 	}
 
-	return []menuItem{
+	items := []menuItem{
 		{'i', "Install", s.onSelection(selectionAction{
 			verb: "install", past: "installed", doing: "Installing", done: "Installed",
 			skip: func(p *models.Package) string {
@@ -78,8 +79,8 @@ func (s *InputService) actionMenuItems() []menuItem {
 		}, s.handleReinstallEvent)},
 		{'F', "Fetch (download only)", s.onSelection(selectionAction{
 			verb: "fetch", past: "fetched", doing: "Fetching", done: "Fetched",
-			brew: []string{"fetch"}, typeFlag: true,
-		}, single(brewSimple("fetch", "Fetching", "Fetched", false)))},
+			brew: []string{"fetch"}, typeFlag: true, sizes: true, rescan: true,
+		}, s.handleFetchEvent)},
 		{'p', "Pin (exclude from Update all)", formulaAction("pin", "pin", "pinned", "Pinning", "Pinned")},
 		{'P', "Unpin", formulaAction("unpin", "unpin", "unpinned", "Unpinning", "Unpinned")},
 		{'l', "Link", formulaAction("link", "link", "linked", "Linking", "Linked")},
@@ -105,6 +106,30 @@ func (s *InputService) actionMenuItems() []menuItem {
 		{'w', "Caught up on New: hide what is new so far", s.handleCaughtUpEvent},
 		{'W', "Forget the caught-up mark", s.handleForgetCaughtUpEvent},
 	}
+	// Actions that run brew on packages wait for the one running to finish:
+	// two at once fight over Homebrew's locks and share the Log.
+	for i, item := range items {
+		if strings.ContainsRune("iurIFpPlLsSTvU", item.key) {
+			action := item.action
+			items[i].action = func() {
+				if !s.busy() {
+					action()
+				}
+			}
+		}
+	}
+	return items
+}
+
+// busy reports whether a command bbrew started is still running, and if so
+// says which in the status line.
+func (s *InputService) busy() bool {
+	cmds := RunningCommands()
+	if len(cmds) == 0 {
+		return false
+	}
+	s.layout.GetNotifier().ShowWarning(fmt.Sprintf("Still running: %s (wait for it, or Q twice to stop it)", cmds[0]))
+	return true
 }
 
 // actionMenuHelp lists the a menu for the help screen.
@@ -190,6 +215,8 @@ type brewActionSpec struct {
 	installedOnly bool
 	// refresh reloads package data afterwards (state shown in the UI changed).
 	refresh bool
+	// rescan measures disk usage again afterwards (the download cache grew).
+	rescan bool
 }
 
 // brewAction runs a brew command on the selected package, streaming output
@@ -229,7 +256,30 @@ func (s *InputService) brewAction(spec brewActionSpec) {
 		if err == nil && spec.refresh {
 			s.appService.forceRefreshResults()
 		}
+		if err == nil && spec.rescan {
+			s.appService.startDiskScan()
+		}
 	}()
+}
+
+// handleFetchEvent downloads the package under the cursor, after
+// confirming with its download size when it is known.
+func (s *InputService) handleFetchEvent() {
+	pkg := s.selectedBrewPackage("brew fetch")
+	if pkg == nil {
+		return
+	}
+	p := *pkg
+	s.withReleaseInfo([]models.Package{p}, "Checking the download size...", func() {
+		question := fmt.Sprintf("Fetch %s (download without installing)?", p.Label())
+		if line := s.downloadSizeLine([]models.Package{p}); line != "" {
+			question += "\n\n" + line
+		}
+		s.confirmAction(question, func() {
+			s.closeModal()
+			s.brewAction(brewActionSpec{command: "fetch", doing: "Fetching", done: "Fetched", typeFlag: true, rescan: true})
+		})
+	})
 }
 
 // serviceAction runs brew services start|stop|restart on the selected

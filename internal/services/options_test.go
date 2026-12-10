@@ -181,8 +181,8 @@ func TestConfirmRecentRelease(t *testing.T) {
 
 	recent := models.NewPackageFromFormula(testFormula("jq", "1.8.1", 0, 0))
 	old := models.NewPackageFromFormula(testFormula("wget", "1.25.0", 0, 0))
-	s.releaseAge.entries[releaseKey(recent)] = releaseEntry{Time: time.Now().Add(-3 * time.Hour), Source: "bottle"}
-	s.releaseAge.entries[releaseKey(old)] = releaseEntry{Time: time.Now().Add(-30 * 24 * time.Hour), Source: "bottle"}
+	s.releaseAge.entries[releaseKey(recent)] = releaseEntry{Time: time.Now().Add(-3 * time.Hour), Source: "bottle", V: releaseLookupVersion}
+	s.releaseAge.entries[releaseKey(old)] = releaseEntry{Time: time.Now().Add(-30 * 24 * time.Hour), Source: "bottle", V: releaseLookupVersion}
 
 	ran := make(chan string, 2)
 	s.app.QueueUpdateDraw(func() {

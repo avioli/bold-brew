@@ -21,7 +21,8 @@ func (d *Details) SetReleaseFunc(f func(pkg *models.Package) (models.ReleaseInfo
 	d.release = f
 }
 
-// releaseBullet is the "Released" line, or "" when there is nothing to say.
+// releaseBullet is the "Released" and "Download size" lines, or "" when
+// there is nothing to say.
 func (d *Details) releaseBullet(pkg *models.Package) string {
 	if d.release == nil {
 		return ""
@@ -42,10 +43,15 @@ func (d *Details) releaseBullet(pkg *models.Package) string {
 		case ReleaseRecent:
 			value = "[yellow]⚠ " + value + "[-:-:-]"
 		}
-	default:
-		return ""
 	}
-	return bullet("Released", value)
+	var out string
+	if value != "" {
+		out = bullet("Released", value)
+	}
+	if info.Size > 0 {
+		out += bullet("Download size", FormatBytes(info.Size))
+	}
+	return out
 }
 
 // FormatAge describes how long ago something happened, e.g. "3h ago".

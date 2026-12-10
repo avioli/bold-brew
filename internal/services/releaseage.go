@@ -46,6 +46,19 @@ type releaseEntry struct {
 	Time    time.Time `json:"time,omitzero"`
 	Source  string    `json:"source,omitempty"`
 	Checked time.Time `json:"checked"`
+	Size    int64     `json:"size,omitempty"` // download size, 0 if unknown
+	// V is the lookup version: entries from before sizes were looked up
+	// (0) are looked up once more.
+	V int `json:"v,omitempty"`
+}
+
+// releaseLookupVersion is V for lookups that include the size.
+const releaseLookupVersion = 1
+
+// releaseResult is what a lookup finds; either part may be missing.
+type releaseResult struct {
+	time time.Time
+	size int64
 }
 
 // ReleaseAgeService looks up and caches release dates.
@@ -61,8 +74,8 @@ type ReleaseAgeService struct {
 	startup  sync.Once
 
 	// lookup functions, replaceable in tests
-	formulaDate func(ctx context.Context, f *models.Formula) (time.Time, error)
-	caskDate    func(ctx context.Context, c *models.Cask) (time.Time, error)
+	formulaDate func(ctx context.Context, f *models.Formula) (releaseResult, error)
+	caskDate    func(ctx context.Context, c *models.Cask) (releaseResult, error)
 }
 
 type releaseJob struct {
@@ -132,6 +145,7 @@ func (s *ReleaseAgeService) Get(pkg models.Package) models.ReleaseInfo {
 		return info
 	}
 	e, ok := s.entries[key]
+	info.Size = e.Size
 	switch {
 	case !ok:
 		info.State = models.ReleaseNotLooked
@@ -157,7 +171,7 @@ func (s *ReleaseAgeService) Request(pkgs []models.Package) {
 		if s.pending[key] {
 			continue
 		}
-		if e, ok := s.entries[key]; ok && (!e.Time.IsZero() || time.Since(e.Checked) < releaseRetryAfter) {
+		if e, ok := s.entries[key]; ok && e.V >= releaseLookupVersion && (!e.Time.IsZero() || time.Since(e.Checked) < releaseRetryAfter) {
 			continue
 		}
 		select {
@@ -211,25 +225,30 @@ func (s *ReleaseAgeService) startWorkers() {
 func (s *ReleaseAgeService) run(job releaseJob) {
 	ctx, cancel := context.WithTimeout(context.Background(), releaseHTTPTimeout)
 	defer cancel()
-	var t time.Time
+	var r releaseResult
 	var source string
 	var err error
 	switch {
 	case job.pkg.Formula != nil:
-		t, err = s.formulaDate(ctx, job.pkg.Formula)
+		r, err = s.formulaDate(ctx, job.pkg.Formula)
 		source = "bottle"
 	case job.pkg.Cask != nil:
-		t, err = s.caskDate(ctx, job.pkg.Cask)
+		r, err = s.caskDate(ctx, job.pkg.Cask)
 		source = "download"
 	}
+	t := r.time
 	// A date from the future or before Homebrew existed is a server quirk.
 	if err != nil || t.After(time.Now().Add(time.Hour)) || t.Year() < 2009 {
 		t, source = time.Time{}, ""
 	}
+	if err != nil || r.size < 0 {
+		r.size = 0
+	}
 
 	s.mu.Lock()
 	delete(s.pending, job.key)
-	s.entries[job.key] = releaseEntry{Time: t.UTC(), Source: source, Checked: time.Now().UTC()}
+	s.entries[job.key] = releaseEntry{Time: t.UTC(), Source: source, Checked: time.Now().UTC(),
+		Size: r.size, V: releaseLookupVersion}
 	s.dirty = true
 	idle := len(s.pending) == 0
 	s.mu.Unlock()
@@ -283,27 +302,29 @@ func ghcrManifestURL(f *models.Formula) string {
 	return root + "/" + ghcrImageName(f.Name) + "/manifests/" + bottleTag(f)
 }
 
-// ghcrCreated fetches the bottle's creation time from GHCR.
-func (s *ReleaseAgeService) ghcrCreated(ctx context.Context, f *models.Formula) (time.Time, error) {
+// ghcrCreated fetches the bottle's creation time, and its size for this
+// platform, from GHCR.
+func (s *ReleaseAgeService) ghcrCreated(ctx context.Context, f *models.Formula) (releaseResult, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ghcrManifestURL(f), nil)
 	if err != nil {
-		return time.Time{}, err
+		return releaseResult{}, err
 	}
 	req.Header.Set("Authorization", "Bearer "+ghcrAnonymousToken)
 	req.Header.Set("Accept", ociIndexMediaType)
 	resp, err := s.client.Do(req) // #nosec G107 -- URL built from the Homebrew API's bottle root
 	if err != nil {
-		return time.Time{}, err
+		return releaseResult{}, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return time.Time{}, fmt.Errorf("GHCR: %s", resp.Status)
+		return releaseResult{}, fmt.Errorf("GHCR: %s", resp.Status)
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
-		return time.Time{}, err
+		return releaseResult{}, err
 	}
-	return parseOCICreated(data)
+	t, err := parseOCICreated(data)
+	return releaseResult{time: t, size: parseOCIBottleSize(data, platformBottleTag())}, err
 }
 
 // parseOCITime reads an org.opencontainers.image.created value: RFC 3339, or
@@ -342,16 +363,16 @@ func parseOCICreated(data []byte) (time.Time, error) {
 	return newest, nil
 }
 
-// lastModified asks the cask's download server for Last-Modified: a HEAD
-// request, or a one byte GET when HEAD is refused.
-func (s *ReleaseAgeService) lastModified(ctx context.Context, c *models.Cask) (time.Time, error) {
+// lastModified asks the cask's download server for Last-Modified and the
+// size: a HEAD request, or a one byte GET when HEAD is refused.
+func (s *ReleaseAgeService) lastModified(ctx context.Context, c *models.Cask) (releaseResult, error) {
 	if !strings.HasPrefix(c.URL, "https://") && !strings.HasPrefix(c.URL, "http://") {
-		return time.Time{}, errors.New("not an HTTP download")
+		return releaseResult{}, errors.New("not an HTTP download")
 	}
-	try := func(method string) (time.Time, error) {
+	try := func(method string) (releaseResult, error) {
 		req, err := http.NewRequestWithContext(ctx, method, c.URL, nil)
 		if err != nil {
-			return time.Time{}, err
+			return releaseResult{}, err
 		}
 		req.Header.Set("User-Agent", "bbrew/"+AppVersion)
 		if method == http.MethodGet {
@@ -359,14 +380,19 @@ func (s *ReleaseAgeService) lastModified(ctx context.Context, c *models.Cask) (t
 		}
 		resp, err := s.client.Do(req) // #nosec G107 -- the cask's own download URL
 		if err != nil {
-			return time.Time{}, err
+			return releaseResult{}, err
 		}
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
 		_ = resp.Body.Close()
 		if resp.StatusCode >= 400 {
-			return time.Time{}, fmt.Errorf("%s: %s", method, resp.Status)
+			return releaseResult{}, fmt.Errorf("%s: %s", method, resp.Status)
 		}
-		return http.ParseTime(resp.Header.Get("Last-Modified"))
+		r := releaseResult{size: downloadSize(method, resp)}
+		r.time, err = http.ParseTime(resp.Header.Get("Last-Modified"))
+		if err != nil && r.size > 0 {
+			err = nil // the size alone is still worth keeping
+		}
+		return r, err
 	}
 	t, err := try(http.MethodHead)
 	if err != nil {
